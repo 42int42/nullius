@@ -3101,6 +3101,9 @@ class Run:
         log = os.path.join(os.path.dirname(ws), "agent", "agent.log")
         os.makedirs(os.path.dirname(log), exist_ok=True)
         if "command" in a["start"]:
+            if setup.get("history") is not None:
+                raise _Ended("AgentSetupError", "an agent started as a command has one turn: it cannot be told a history "
+                             "(agent.history/v1)", retryable=False)
             return self._command_agent(a, env, ws, home, setup, transcript, log, tag, unit, rl, box)
         cmd = install.words(a["start"]["acp"], {"here": a["_here"], "install": self.inst})
         if self.backend == "local":              # inside a container, its own PATH finds it
@@ -3122,7 +3125,12 @@ class Run:
                     raise _Ended("AgentSetupTimeoutError", f"the agent did not answer {e} in time ({c.tail()})")
                 if clock is not None:
                     clock["ready"] = time.time()
-                prompt = setup["prompt"]
+                history = setup.get("history")
+                if history is not None and not c.keeps_memory():
+                    raise _Ended("AgentSetupError", "this unit tells the agent a history, then opens a new conversation "
+                                 "that keeps it (agent.history/v1), and the agent did not say it can "
+                                 "(agentCapabilities._meta.nullius.keepMemory)", retryable=False)
+                prompt = setup.get("prompt", "")
                 answer = ""
                 limit = self.agent_limit(setup)
                 self.phase(name, unit, "agent_run", limit)
@@ -3147,6 +3155,10 @@ class Run:
                     self.task_given(unit, ws, rl, tag)    # before the first prompt: the window from the session's start closes
                 if watch is not None:
                     watch.start()
+                if history is not None:          # agent.history/v1: no conversation follows
+                    opened = False
+                    answer = self.tell_history(c, sid, history, transcript, left, limit, watch,
+                                               box.workdir if box is not None else ws, setup.get("mcp") or [])
                 for _ in range(self.max_turns if opened else 0):
                     transcript.append({"role": "user", "text": prompt})
                     try:
@@ -3199,6 +3211,37 @@ class Run:
             clock["cut"] = cut
         raw = "".join(json.dumps(e) + "\n" for e in events)
         return answer, job.trajectory_from_events(events, rl.calls(tag), a, self.model, f"{self.name}/{unit}"), {"acp.jsonl": raw}
+
+    @staticmethod
+    def history_text(kind: str, said: dict) -> str:
+        """agent.history/v1's plain words for one message (``history``: what the user said, on its date, and the reply
+        it had) or for the question (``question``, asked on its date). The same fields go with it as the prompt's
+        ``_meta.nullius``, from which an agent's adapter may write its own form instead."""
+        date = f"Date: {said['date']}\n" if said.get("date") else ""
+        if kind == "question":
+            return date + said["text"]
+        return date + "User: " + said["text"] + (f"\nAssistant: {said['reply']}" if said.get("reply") else "")
+
+    def tell_history(self, c, sid, history, transcript, left, limit, watch, cwd, mcp) -> str:
+        """agent.history/v1 in one session: each of ``history["messages"]`` (``{text, date?, reply?}``) its own turn,
+        then a new session that keeps the first one's memory (``keep_memory_after``), where ``history["question"]``
+        (``{text, date?}``) is asked. The question's answer is the unit's answer; the history's replies are only kept
+        in the transcript."""
+        def ask(sid, kind, said):
+            text = self.history_text(kind, said)
+            transcript.append({"role": "user", "text": text, "history": kind})
+            try:
+                turn = c.prompt(sid, text, timeout=left(), meta={kind: said},
+                                **({"cut": watch.event} if watch is not None else {}))
+            except acp.Timeout as e:             # said as the whole work's limit, not the seconds this turn had left
+                raise acp.Timeout(f"the agent did not end its work in {int(limit)} s", e.events) from e
+            transcript.append({"role": "agent", "text": turn.text, "stop": turn.stop})
+            return turn.text
+        for said in history.get("messages") or []:
+            ask(sid, "history", said)
+        left()
+        sid = c.new_session(cwd, mcp, keep_memory_after=sid)
+        return ask(sid, "question", history["question"])
 
     def _command_agent(self, a, env, ws, home, setup, transcript, log, tag, unit, rl, box=None):
         cmd = install.words(a["start"]["command"], {"here": a["_here"], "install": self.inst, "prompt": setup["prompt"]})

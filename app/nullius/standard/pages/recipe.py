@@ -194,7 +194,8 @@ def _bench_page(b: dict) -> dict:
                                                     "summary": s.get("summary", ""), **{k: s[k] for k in ("path", "env", "provider") if k in s}}
                                                    for s in e.get("needs_secrets") or []]}
                              for n, e in (b.get("environments") or {}).items()},
-            "needs": list(b.get("needs") or []), "units": b.get("units") or {"noun": "unit", "nouns": "units"},
+            "needs": list(b.get("needs") or []), "agent_needs": list(b.get("agent_needs") or []),
+            "units": b.get("units") or {"noun": "unit", "nouns": "units"},
             "score": (b.get("score") or {}).get("says", ""), "judged": bool((b.get("score") or {}).get("judge")),
             # the upstream it runs
             "upstream": {k: str((b.get("upstream") or {}).get(k) or "") for k in ("repository", "tag", "branch", "tested")},
@@ -320,12 +321,13 @@ def _install_words(o: dict) -> list:
 @definitions.reading()
 def entries(kind: str, benches: Optional[List[dict]] = None, every: bool = False, own: bool = False) -> dict:
     """The agents (or Modules) as the Agents page and the builder's Agent step list them, each with its ports
-    and its fits (``match.fit``) on ``benches`` (default: every benchmark of its family, default versions), and
+    and its fits (``match.fit``) on ``benches`` (default: every benchmark of its family, and for an agent every
+    Module benchmark that also takes one (``agent_needs``), default versions), and
     the definitions with problems. ``own``: and the benchmarks' own agents (``definitions.benchmark_agents``)."""
     from nullius.standard.proofs import conform
     others, bad = definitions.load(kind, every=every)
     loaded = definitions.load("benchmark")[0]
-    benches = [b for b in loaded if b["family"] == kind] if benches is None else benches
+    benches = [b for b in loaded if b["family"] == kind or (kind == "agent" and b.get("agent_needs"))] if benches is None else benches
     if own and kind == "agent":
         others = others + definitions.benchmark_agents(loaded)
     out = []
@@ -1170,7 +1172,7 @@ def compile(recipe: dict, defs: Optional[Dict[str, List[dict]]] = None, *,
             return [STEP["agent"], "Participant", f"{p['agent']['label']} · {p['agent'].get('benchmark_label') or b['label']}'s own"]
         if p.get("setup"):                                                          # the version's own procedure
             return [STEP["agent"], "Participant", f"{b['label']} · its own procedure"]
-        proven = ", ".join(f"{q} {r.get('passed', '')}".strip() for q, r in (o.get("proven") or {}).items() if q in b["needs"])
+        proven = ", ".join(f"{q} {r.get('passed', '')}".strip() for q, r in (o.get("proven") or {}).items() if q in b["needs"] + (b.get("agent_needs") or []))
         return [STEP["agent"], "Agent" if side == "agent" else "Module", f"{o['label']} · {protocol(o)} · proven {proven}"]
     # an option's values by dataset and participant (per_scope), for a Review row per value
     scope_of = lambda p: (p["o"]["key"], None, agent_of(p).get("agent")) if p.get("setup") else ("yours", p["o"].get("_kind"), None)

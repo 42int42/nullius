@@ -160,7 +160,7 @@ class Tabs(unittest.TestCase):
         self.assertIn("<h1>Agents</h1>", html)
         card = html[html.index('id="fake"'):]
         self.assertIn('href="/agents/fake"', card)
-        self.assertIn("<dt>Ports proven</dt><dd>2/7</dd>", card)                      # task and workspace, of the seven agent ports
+        self.assertIn("<dt>Ports proven</dt><dd>2/8</dd>", card)                      # task and workspace, of the eight agent ports
         self.assertIn("<dt>Benchmarks</dt><dd>1/1</dd>", card)
         self.assertNotIn("agent.task/v1", card[card.index(">"):card.index("</article>")])   # the detail is on its page
         self.assertEqual(self.get("/agents/nope").status_code, 404)
@@ -220,7 +220,7 @@ class Tabs(unittest.TestCase):
         row = html[html.index('<tr id="fake"'):]; row = row[:row.index("</tr>")]
         self.assertIn('data-f-proves="agent.task/v1&#10;agent.workspace/v1&#10;"', row)
         self.assertIn('<a href="/agents/fake">', row)
-        self.assertIn('<td data-col="ports" data-sort="2/7" class="align-right"><span>2/7</span>', row)
+        self.assertIn('<td data-col="ports" data-sort="2/8" class="align-right"><span>2/8</span>', row)
         self.assertIn('<input type="checkbox" data-col="summary" data-off> Summary', html)
         self.assertNotIn('data-col="kind"', html)                                           # no agent has a kind: no column
         kits = self.get("/kits?view=table").get_data(as_text=True)
@@ -375,20 +375,20 @@ class Tabs(unittest.TestCase):
         self.assertIn('data-sort="2.0"', row)
         self.assertIn('data-short-label="v2.0" selected', row)
         self.assertIn('href="/agents/fake?v=2.0"', row)
-        self.assertIn('0/7', row)
+        self.assertIn('0/8', row)
         self.assertNotIn('2 versions', row)
         changed = self.get("/agents?v:fake=2.0").get_data(as_text=True)
         card = changed[changed.index('id="fake"'):].split('</article>')[0]
         self.assertIn('href="/agents/fake?v=2.0"', card)
-        self.assertIn('<dd>0/7</dd>', card)
+        self.assertIn('<dd>0/8</dd>', card)
         self.assertIn('data-short-label="v2.0" selected', card)
         self.assertEqual(self.get("/agents?v:fake=missing").status_code, 404)
         html = self.get("/agents/fake").get_data(as_text=True)                          # the default
         self.assertIn('<nav class="std-versions"', html)
-        self.assertIn('href="/agents/fake?v=1.0" aria-current="page"><b>1.0</b><small>2/7 proven · default <span class="origin-tag official">Official</span></small>', html)
+        self.assertIn('href="/agents/fake?v=1.0" aria-current="page"><b>1.0</b><small>2/8 proven · default <span class="origin-tag official">Official</span></small>', html)
         self.assertIn('href="/new-run?standard=fakebench&amp;other=fake@1.0"', html)
         html = self.get("/agents/fake?v=2.0").get_data(as_text=True)
-        self.assertIn('aria-current="page"><b>2.0</b><small>0/7 proven <span class="origin-tag experiment">Experiment</span></small>', html)
+        self.assertIn('aria-current="page"><b>2.0</b><small>0/8 proven <span class="origin-tag experiment">Experiment</span></small>', html)
         self.assertIn("which Fake agent 2.0 does not offer", html)                       # its own proofs, none yet
         self.assertIn('<input type="hidden" name="version" value="2.0">', html)
         self.assertEqual(self.get("/agents/fake?v=9").status_code, 404)

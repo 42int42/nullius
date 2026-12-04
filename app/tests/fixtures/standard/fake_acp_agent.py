@@ -12,6 +12,9 @@
 - ``loop``: calls the model again and again, a refused call no error to it, and never ends the turn
 - ``die``: exits mid-turn
 - ``warn``: warns, then says ok - the warning a notice when the client takes them, else text, as an adapter does
+- a prompt whose ``_meta.nullius`` holds ``history``: says ok; one that holds ``question``: says, as JSON, the
+  ``_meta.nullius`` of every prompt its session was told (a session opened to keep an earlier one's memory, with
+  FAKE_KEEPS_MEMORY=1, begins with that one's), and the question's
 - anything else: says it back, upper-cased
 """
 import json
@@ -51,12 +54,17 @@ def say(sid, text):
               "params": {"sessionId": sid, "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": text[i:i + 4]}}}})
 
 
-def turn(mid, sid, text):
+def turn(mid, sid, text, meta=None):
     s = sessions[sid]
     words = text.split()
-    if words and words[0] == "hang":
+    if meta and "history" in meta:
+        s["told"].append(meta)
+        say(sid, "ok")
+    elif meta and "question" in meta:
+        say(sid, json.dumps({"told": s["told"], "question": meta["question"], "text": text}))
+    elif words and words[0] == "hang":
         return
-    if words and words[0] == "loop":
+    elif words and words[0] == "loop":
         while True:
             req = urllib.request.Request(os.environ["OPENAI_BASE_URL"] + "/chat/completions",
                                          data=json.dumps({"model": "fake", "messages": [{"role": "user", "content": text}]}).encode(),
@@ -66,9 +74,9 @@ def turn(mid, sid, text):
             except urllib.error.HTTPError:
                 pass
             time.sleep(0.2)
-    if words and words[0] == "die":
+    elif words and words[0] == "die":
         os._exit(3)
-    if words and words[0] == "warn":
+    elif words and words[0] == "warn":
         if isinstance((caps[0].get("session") or {}).get("notices"), dict):
             send({"jsonrpc": "2.0", "method": "session/update", "params": {"sessionId": sid, "update": {
                 "sessionUpdate": "notice", "severity": "warning", "title": "Model metadata not found"}}})
@@ -143,14 +151,18 @@ for line in sys.stdin:
     meth, params = m["method"], m.get("params") or {}
     if meth == "initialize":
         caps[0] = params.get("clientCapabilities") or {}
-        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1, "agentCapabilities": {}}})
+        keeps = {"_meta": {"nullius": {"keepMemory": True}}} if os.environ.get("FAKE_KEEPS_MEMORY") == "1" else {}
+        send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1, "agentCapabilities": keeps}})
     elif meth == "session/new":
         sid = "s%d" % (len(sessions) + 1)
-        sessions[sid] = {"cwd": params["cwd"], "mcp": params.get("mcpServers") or [], "said": []}
+        keep = ((params.get("_meta") or {}).get("nullius") or {})
+        kept = list(sessions[keep["after"]]["told"]) if keep.get("keepMemory") and keep.get("after") in sessions else []
+        sessions[sid] = {"cwd": params["cwd"], "mcp": params.get("mcpServers") or [], "said": [], "told": kept}
         send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": sid}})
     elif meth == "session/prompt":
         text = " ".join(c.get("text", "") for c in params["prompt"])
-        threading.Thread(target=turn, args=(m["id"], params["sessionId"], text), daemon=True).start()
+        meta = (params.get("_meta") or {}).get("nullius")
+        threading.Thread(target=turn, args=(m["id"], params["sessionId"], text, meta), daemon=True).start()
     elif meth == "session/cancel":
         pass
     elif "id" in m:
