@@ -15,6 +15,7 @@ from http.server import ThreadingHTTPServer
 import threading
 
 from nullius.standard.contract import definitions, match, ports
+from nullius.standard.pages import recipe
 from nullius.standard.requirements import install
 from nullius.standard.runner import job, run
 
@@ -82,6 +83,29 @@ class Matching(unittest.TestCase):
     def test_the_table_lists_agents_for_such_a_benchmark(self):
         t = match.table([BENCH], [agent()], [])
         self.assertEqual(t["longmemeval"]["fake"], [])
+
+
+class Recipe(unittest.TestCase):
+    def defs(self, keeps=True):
+        bundled = {k: definitions.load(k)[0] for k in ("benchmark", "agent", "module")}
+        o = dict(agent(), _ref="fake", key="fake") if keeps else definitions.get("agent", "fake", ROOT)
+        return dict(bundled, agent=bundled["agent"] + [o])
+
+    def compiled(self, defs):
+        return recipe.compile({"version": 1, "harness": "standard", "name": "lme-0101-120000", "title": "t", "benchmark": "longmemeval",
+                               "dataset": "longmemeval_s", "other": "fake", "provider": "openai", "model": "gpt-5-mini", "limit": 2,
+                               "concurrency": 1, "unsandboxed": True, "where": "local"}, defs)
+
+    def test_an_agent_that_proved_the_port_is_a_plan_on_longmemeval(self):
+        out = self.compiled(self.defs())
+        self.assertEqual(out["errors"], [])
+        self.assertIn("run longmemeval fake ", out["script"])
+        self.assertIn("--unsandboxed", out["script"])                   # an agent on this machine runs as you, as anywhere
+        self.assertIn("Agent", [row[1] for row in out["review"]])
+
+    def test_an_agent_that_did_not_is_refused_with_why(self):
+        said = " ".join(e["message"] if isinstance(e, dict) and "message" in e else str(e) for e in self.compiled(self.defs(keeps=False))["errors"])
+        self.assertIn("agent.history/v1", said)
 
 
 class Runner(unittest.TestCase):
