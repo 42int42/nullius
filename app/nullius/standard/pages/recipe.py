@@ -212,7 +212,8 @@ def _bench_page(b: dict) -> dict:
                                                     "summary": s.get("summary", ""), **{k: s[k] for k in ("path", "env", "provider") if k in s}}
                                                    for s in e.get("needs_secrets") or []]}
                              for n, e in (b.get("environments") or {}).items()},
-            "needs": list(b.get("needs") or []), "units": b.get("units") or {"noun": "unit", "nouns": "units"},
+            "needs": list(b.get("needs") or []), "agent_needs": list(b.get("agent_needs") or []),
+            "units": b.get("units") or {"noun": "unit", "nouns": "units"},
             "score": (b.get("score") or {}).get("says", ""), "judged": bool((b.get("score") or {}).get("judge")),
             # the upstream it runs
             "upstream": {k: str((b.get("upstream") or {}).get(k) or "") for k in ("repository", "tag", "branch", "tested")},
@@ -428,8 +429,8 @@ def entries(kind: str, benches: Optional[List[dict]] = None, every: bool = False
             way: Optional[str] = None) -> dict:
     """The agents (or Modules) as the Agents page and the builder's Setup step list them, each with its ports,
     each port's kit score, and its fits (``match.fit``) on ``benches`` (default: every benchmark of its family,
-    default versions), and the definitions with problems. ``own``: and the benchmarks' own agents
-    (``definitions.benchmark_agents``). ``way``: an agent with ACP and a CLI as that way drives it
+    and for an agent every Module benchmark that also takes one (``agent_needs``), default versions), and the
+    definitions with problems. ``own``: and the benchmarks' own agents (``definitions.benchmark_agents``). ``way``: an agent with ACP and a CLI as that way drives it
     (``definitions.by_way``), its ports and fits that way's; with none, each port's better score of the two ways
     and each fit the way a run naming none takes (``match.way``). A fit's ``way`` is the way it was judged (None for
     an agent without two), ``ways`` those that can run it, ACP first. A port's ``state``: ``proven`` or ``failed``, its kit's
@@ -437,7 +438,7 @@ def entries(kind: str, benches: Optional[List[dict]] = None, every: bool = False
     from nullius.standard.proofs import conform
     others, bad = definitions.load(kind, every=every)
     loaded = definitions.load("benchmark")[0]
-    benches = [b for b in loaded if b["family"] == kind] if benches is None else benches
+    benches = [b for b in loaded if b["family"] == kind or (kind == "agent" and b.get("agent_needs"))] if benches is None else benches
     if own and kind == "agent":
         others = others + definitions.benchmark_agents(loaded)
     out = []
@@ -1357,9 +1358,10 @@ def compile(recipe: dict, defs: Optional[Dict[str, List[dict]]] = None, *,
             return [STEP["agent"], "Setup", f"{p['agent']['label']} · {p['agent'].get('benchmark_label') or b['label']}'s own"]
         if p.get("setup"):                                                          # the version's own procedure
             return [STEP["agent"], "Setup", procedure_label(b)]
-        # each needed port's kit score, as it is: a score refuses nothing
+        # each needed port's kit score, as it is: a score refuses nothing; an agent on a Module benchmark, its agent_needs
+        wanted = (b.get("agent_needs") if o.get("_kind") == "agent" and side == "module" else None) or b["needs"]
         kits = ", ".join(f"{q} " + ("not run" if r is None else str(r.get("passed", "")) + ("" if r["ok"] else " failed"))
-                         for q in b["needs"] if (ports.PORTS.get(q) or {}).get("kit") for r in [definitions.kit_result(o, q)])
+                         for q in wanted if (ports.PORTS.get(q) or {}).get("kit") for r in [definitions.kit_result(o, q)])
         return [STEP["agent"], "Setup", f"{o['label']} · {protocol(o)}" + (f" · kits {kits}" if kits else "")]
     # an option's values by dataset and participant (per_scope), for a Review row per value
     scope_of = lambda p: (p["o"]["key"], None, agent_of(p).get("agent")) if p.get("setup") else ("yours", p["o"].get("_kind"), None)
