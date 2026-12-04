@@ -777,7 +777,7 @@ def compile(recipe: dict, defs: Optional[Dict[str, List[dict]]] = None, *,
     if backend not in BACKENDS:
         add("where", "The backend is local processes, a container or Boat.")
         backend = "local"
-    what = "an agent" if side == "agent" else f"a {_bench_page(b)['kind'] or 'Module'}"
+    what = "an agent" if side == "agent" else f"a {_bench_page(b)['kind'] or 'Module'}" + (" or an agent" if b.get("agent_needs") else "")
     refs = chosen_of(recipe)
     if not refs:
         add("agent", f"Choose how {b['label']} runs: " + ("as published, " if b.get("setups") else "") + f"with {what}, or a check.")
@@ -834,6 +834,8 @@ def compile(recipe: dict, defs: Optional[Dict[str, List[dict]]] = None, *,
                 continue
         else:
             o = definitions.find(d[side], ref)
+            if o is None and side == "module" and b.get("agent_needs"):     # a Module benchmark that also takes an agent
+                o = definitions.find(d["agent"], ref)
             if o is None:
                 add("agent", f"Choose {what} for {b['label']}: {ref} is not one.")
                 continue
@@ -898,7 +900,7 @@ def compile(recipe: dict, defs: Optional[Dict[str, List[dict]]] = None, *,
         why = providers.embedding_problem(m, recipe.get("provider") or "openai")
         if why:
             add("model", why)
-    agents_local = [p["o"]["label"] for p in picks if side == "agent" and not p["control"] and not p.get("setup") and backend == "local"]
+    agents_local = [p["o"]["label"] for p in picks if p["o"].get("_kind") == "agent" and not p["control"] and not p.get("setup") and backend == "local"]
     if agents_local and recipe.get("unsandboxed") is not True:
         add("where", f"{', '.join(agents_local)} would run as you, not sandboxed: tick Run it as me"
             + ("; a container cannot start its VMs." if definitions.boots_vms(b) else ", or choose Docker."), field="unsandboxed")
@@ -1154,7 +1156,7 @@ def compile(recipe: dict, defs: Optional[Dict[str, List[dict]]] = None, *,
     computer = run.computer_port(b)
     whole = definitions.boots_vms(b)
     elsewhere = [definitions.setup_label(b, "original") if p.get("setup") else p["o"]["label"] for p in picks
-                 if not whole and (p["control"] or p.get("setup") or (computer and side == "agent"))]
+                 if not whole and (p["control"] or p.get("setup") or (computer and p["o"].get("_kind") == "agent"))]
     if backend == "boat" and elsewhere:
         add("where", f"{', '.join(elsewhere)} cannot run in a Boat VM: choose Hosts.")
     # a CLI starts once a turn, and each start in a VM sends its workspace again (run.Run refuses it)
@@ -1319,7 +1321,7 @@ def compile(recipe: dict, defs: Optional[Dict[str, List[dict]]] = None, *,
                  *(["--backend", backend] if backend != "local" else []),
                  *(["--network", tier["tier"], *[w for x in tier.get("allow") or () for w in ("--allow", x)]] if tier else []),
                  *(["--boat-size", boat_size] if backend == "boat" and (whole or not control and not p.get("setup")) else []),
-                 *(["--unsandboxed"] if side == "agent" and not control and not p.get("setup") and backend == "local" else []),
+                 *(["--unsandboxed"] if p["o"].get("_kind") == "agent" and not control and not p.get("setup") and backend == "local" else []),
                  *(["--shard", f"{index}/{of}", "--launch", launch_of(d, p)] if of > 1 else []),
                  *limits.cli_words(limits.of(targets[index - 1])),
                  *[w for m_, slugs in pinned(d, p).items() for w in ("--served-by", f"{m_}={','.join(slugs)}")],
@@ -1380,7 +1382,8 @@ def compile(recipe: dict, defs: Optional[Dict[str, List[dict]]] = None, *,
                              "machine or a private network.")
                 break
     # a row for each step chosen, an error or not: Review lists them above the errors
-    out["review"] = [[STEP["benchmark"], "Benchmark", b["label"] + (f" · needs {', '.join(b['needs'])}" if b["needs"] else "")],
+    out["review"] = [[STEP["benchmark"], "Benchmark", b["label"] + (f" · needs {', '.join(b['needs'])}" if b["needs"] else "")
+                                                     + (f" or {', '.join(b['agent_needs'])}" if b.get("agent_needs") else "")],
                      [STEP["runner"], "Runner", "Nullius"],
                      *([[STEP["dataset"], "Datasets" if many else "Dataset",
                       ", ".join(f"{x.get('label') or x['id']}" + (f" · task set {set_of[x['id']]['label']}"
