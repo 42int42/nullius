@@ -39,11 +39,11 @@ def bench(here, **kw):
                 agent_needs=["agent.history/v1"], driver={"command": ["python3", "{here}/driver.py"], "participant": True}, **kw)
 
 
-def agent(keeps=True):
+def agent(keeps=True, restores=False):
     o = definitions.get("agent", "fake", ROOT)
     proven = dict(o.get("proven") or {}, **{"agent.history/v1": {"passed": "2/2"}})
     return dict(o, offers=list(o.get("offers") or []) + ["agent.history/v1"], proven=proven,
-                env={"FAKE_KEEPS_MEMORY": "1" if keeps else "0"})
+                env={"FAKE_KEEPS_MEMORY": "1" if keeps else "0", "FAKE_RESTORES_MEMORY": "1" if restores else "0"})
 
 
 def cli_only():
@@ -167,6 +167,72 @@ class Runner(unittest.TestCase):
             res = json.load(f)
         self.assertEqual(res["exception_info"]["exception_type"], "AgentSetupError")
         self.assertIn("keepMemory", res["exception_info"]["exception_message"])
+
+
+MANY_DRIVER = '''from nullius.standard.protocols.jsonl import serve
+PLAN = {"messages": [{"text": "Ana: I moved to Lyon.", "date": "1:56 pm on 8 May, 2023"}],
+        "questions": [{"id": "c:0", "text": "Where does Ana live?", "date": "1:56 pm on 8 May, 2023"},
+                      {"id": "c:1", "text": "fail this one", "date": "1:56 pm on 8 May, 2023"},
+                      {"id": "c:2", "text": "What did Ana move to?", "date": "1:56 pm on 8 May, 2023"}]}
+def setup(unit, dir, participant=None):
+    return {"history": PLAN} if participant == "agent" else {"memory": {"add": [], "recall": []}}
+serve({"units": lambda dataset: {"units": ["q1"]}, "setup": setup,
+       "score": lambda unit, dir, transcript, answer, **_: {"reward": 1.0, "passed": True,
+                 "detail": {"answer": answer, "transcript": transcript}}})
+'''
+
+
+class ManyQuestions(Runner):
+    def setUp(self):
+        super().setUp()
+        with open(os.path.join(self.here, "driver.py"), "w") as f:
+            f.write(MANY_DRIVER)
+
+    def test_history_once_then_each_question_in_its_own_session_that_keeps_it(self):
+        job_dir, trial = self.go(agent())
+        with open(os.path.join(trial, "verifier", "score.json")) as f:
+            detail = json.load(f)["detail"]
+        said = json.loads(detail["answer"])
+        self.assertEqual(list(said), ["c:0", "c:1", "c:2"])
+        for i in ("c:0", "c:2"):                 # each new session began with the history, and only the history
+            got = json.loads(said[i])
+            self.assertEqual(got["told"], [{"history": {"text": "Ana: I moved to Lyon.", "date": "1:56 pm on 8 May, 2023"}}])
+            self.assertNotIn("id", got["question"])
+        self.assertEqual(json.loads(said["c:2"])["question"]["text"], "What did Ana move to?")
+        # a failed question is its own error; the next is still asked
+        self.assertEqual(said["c:1"], {"error": "AgentFailed: " + said["c:1"]["error"].split("AgentFailed: ", 1)[1]})
+        users = [t for t in detail["transcript"] if t["role"] == "user"]
+        self.assertEqual([t.get("history") for t in users], ["history", "question", "question", "question"])
+        self.assertEqual([t.get("id") for t in users[1:]], ["c:0", "c:1", "c:2"])
+
+    # the base class's tests ask the plan of one question; this class's driver has several
+    test_history_then_a_session_that_keeps_it_then_the_question = None
+    test_an_agent_that_cannot_keep_memory_is_refused_not_run_forgetful = None
+
+
+class RestoredQuestions(Runner):
+    """``restore_memory``: each question's session asks for the memory as the history left it."""
+    def setUp(self):
+        super().setUp()
+        with open(os.path.join(self.here, "driver.py"), "w") as f:
+            f.write(MANY_DRIVER.replace('"questions": [', '"restore_memory": True, "questions": ['))
+
+    def test_each_question_session_is_opened_with_restore(self):
+        job_dir, trial = self.go(agent(restores=True))
+        with open(os.path.join(trial, "verifier", "score.json")) as f:
+            said = json.loads(json.load(f)["detail"]["answer"])
+        for i in ("c:0", "c:2"):
+            self.assertTrue(json.loads(said[i]).get("restored"))
+
+    def test_an_agent_that_cannot_restore_is_refused_not_run_contaminated(self):
+        job_dir, trial = self.go(agent(restores=False))
+        with open(os.path.join(trial, "result.json")) as f:
+            res = json.load(f)
+        self.assertEqual(res["exception_info"]["exception_type"], "AgentSetupError")
+        self.assertIn("restoreMemory", res["exception_info"]["exception_message"])
+
+    test_history_then_a_session_that_keeps_it_then_the_question = None
+    test_an_agent_that_cannot_keep_memory_is_refused_not_run_forgetful = None
 
 
 class AgentEnv(unittest.TestCase):
