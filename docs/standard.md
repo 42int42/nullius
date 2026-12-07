@@ -45,6 +45,8 @@ A pair is an **agent benchmark** × an **agent**, or a **Module benchmark** × a
 
 An agent says it can in `initialize`: `agentCapabilities._meta.nullius.keepMemory: true`. Without it, a unit with a history is refused as `AgentSetupError`, never run with a forgetful restart. An agent driven through its CLI alone cannot offer the port: it keeps no session.
 
+Several questions: `questions: [{id, text, date?}]` in place of `question`. The history is told once, then each question is asked in a `session/new` of its own that keeps the first session's memory, and the unit's answer is a JSON object of each answer by its id; a question whose turn failed holds `{"error": …}` and the others go on, until three fail in a row. With `restore_memory: true` beside them, each of those `session/new` also says `restore: true`: the session begins from the memory as it stood when the first of them was opened, nothing an earlier question made the agent remember. An agent says it can in `initialize` with `agentCapabilities._meta.nullius.restoreMemory: true`; without it, such a unit is refused as `AgentSetupError`, never run with questions that see each other. A restoring `session/new` may take up to 600 seconds, since an agent may restart to do it.
+
 ### Native capabilities and composition
 
 | Question | Evidence |

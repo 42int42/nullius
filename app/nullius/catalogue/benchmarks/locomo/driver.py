@@ -67,6 +67,18 @@ judge    - the experiment judge, only when the run names its model, whichever
            script reads it; the share it marks CORRECT is the score's
            complement, beside the F1 and never in its place. A question whose
            judge call failed is left unjudged, with its error
+agent    - an agent (agent.history/v1), the setup's plan for participant "agent": each turn of each session,
+           in order, one history message "<speaker>: <text>" (a shared photo's caption as the memory's turns
+           carry it) with its session's date, then each selected question asked in a new conversation that
+           keeps what was told, from the memory as the conversation left it (restore_memory: nothing an
+           earlier question made it remember), on the date of the conversation's last session, in the question's own words
+           (LoCoMo's reader adds its words for categories 2 and 5 to its own prompt, which an agent does not
+           get). The agent's answers are scored as a memory's are
+judge    - which prompt the judge asks (the option judge_prompt): mem0, as above; or strict, LongMemEval's
+           own judge prompts (get_anscheck_prompt in src/evaluation/evaluate_qa.py at
+           xiaowu0162/LongMemEval 9e0b455, copied below), its temporal-reasoning prompt for category 2 and
+           its plain one otherwise, against the whole reference, at temperature 0 and 10 output tokens, an
+           answer counted correct when "yes" is in the reply, as LongMemEval counts it
 oracle   - the reference control: each question's own "answer" field as that
            scorer reads it - for category 3, its first part (``gold``): there
            the field can carry the authors' reasoning after a ";", which
@@ -170,7 +182,33 @@ def sessions(conv):
     return out
 
 
-def setup(unit, dir):
+# An agent's whole work on a conversation (setup's agent_seconds): each history message, then each question
+# A question's 360 s include restoring the memory, which may restart the agent.
+AGENT_SECONDS_PER_MESSAGE, AGENT_SECONDS_QUESTION, AGENT_SECONDS_START, AGENT_SECONDS_MAX = 10, 360, 900, 24 * 3600
+
+
+def agent_history(unit):
+    """agent.history/v1's plan for one conversation: every turn of every session, in order, a message of its own
+    with its session's date; then each selected question, by its id, on the date of the last session, each from the
+    memory as the conversation left it (``restore_memory``): no question sees what an earlier one was told."""
+    conv = load()[unit]
+    c = conv["conversation"]
+    messages, n, last = [], 1, ""
+    while f"session_{n}" in c:
+        last = c.get(f"session_{n}_date_time", "")
+        for t in c[f"session_{n}"]:
+            text = t["text"] + (f" [shares a photo: {t['blip_caption']}]" if t.get("blip_caption") else "")
+            messages.append({"text": f"{t['speaker']}: {text}", "date": last})
+        n += 1
+    asked = [{"id": i, "text": q["question"], "date": last} for i, q in questions(unit).items()]
+    seconds = min(AGENT_SECONDS_MAX, AGENT_SECONDS_START + AGENT_SECONDS_PER_MESSAGE * len(messages)
+                  + AGENT_SECONDS_QUESTION * len(asked))
+    return {"history": {"messages": messages, "questions": asked, "restore_memory": True}, "agent_seconds": seconds}
+
+
+def setup(unit, dir, participant=None):
+    if participant == "agent":
+        return agent_history(unit)
     return {"memory": {"add": sessions(load()[unit]), "recall": [{"id": i, "question": q["question"]} for i, q in questions(unit).items()]}}
 
 
@@ -331,13 +369,27 @@ Do NOT include both CORRECT and WRONG in your response, or it will break the eva
 
 Just return the label CORRECT or WRONG in a json format with the key as "label".
 """
-JUDGE_LABEL = "Judge"
+# LongMemEval's own judge prompts (get_anscheck_prompt, src/evaluation/evaluate_qa.py at xiaowu0162/LongMemEval
+# 9e0b455f4ef0e2ab8f2e582289761153549043fc), word for word: the plain one (its single-session and multi-session
+# questions) and the temporal-reasoning one.
+STRICT_PROMPT = {
+    "plain": "I will give you a question, a correct answer, and a response from a model. Please answer yes if the response contains the correct answer. Otherwise, answer no. If the response is equivalent to the correct answer or contains all the intermediate steps to get the correct answer, you should also answer yes. If the response only contains a subset of the information required by the answer, answer no. \n\nQuestion: {}\n\nCorrect Answer: {}\n\nModel Response: {}\n\nIs the model response correct? Answer yes or no only.",
+    "temporal": "I will give you a question, a correct answer, and a response from a model. Please answer yes if the response contains the correct answer. Otherwise, answer no. If the response is equivalent to the correct answer or contains all the intermediate steps to get the correct answer, you should also answer yes. If the response only contains a subset of the information required by the answer, answer no. In addition, do not penalize off-by-one errors for the number of days. If the question asks for the number of days/weeks/months, etc., and the model makes off-by-one errors (e.g., predicting 19 days when the answer is 18), the model's response is still correct. \n\nQuestion: {}\n\nCorrect Answer: {}\n\nModel Response: {}\n\nIs the model response correct? Answer yes or no only.",
+}
+JUDGE_PROMPT_KIND = os.environ.get("NULLIUS_OPTION_JUDGE_PROMPT", "mem0")
+JUDGE_LABEL = {"mem0": "Judge", "strict": "Strict judge"}[JUDGE_PROMPT_KIND]
 JUDGE_WHY = ("The mean score counts words shared with the reference, so a right answer in other words scores low. "
              "A judge model reads the meaning instead")
 
 
 def judge_says(q, answer, judge):
-    """Mem0's evaluate_llm_judge on one answer: its request, its reading of the reply (extract_json, then "label")."""
+    """The judge on one answer, CORRECT or WRONG, by the prompt judge_prompt names."""
+    if JUDGE_PROMPT_KIND == "strict":
+        prompt = STRICT_PROMPT["temporal" if q["category"] == 2 else "plain"].format(q["question"], q["answer"], answer)
+        reply = openai.ChatCompletion.create(model=judge["model"], api_base=judge["base_url"], api_key=judge["key"],
+                                             messages=[{"role": "user", "content": prompt}], temperature=0, max_tokens=10)
+        return "CORRECT" if "yes" in (reply["choices"][0]["message"]["content"] or "").lower() else "WRONG"
+    # Mem0's evaluate_llm_judge: its request, its reading of the reply (extract_json, then "label")
     reply = openai.ChatCompletion.create(
         model=judge["model"], api_base=judge["base_url"], api_key=judge["key"],
         messages=[{"role": "user", "content": JUDGE_PROMPT.format(question=q["question"], gold_answer=q["answer"], generated_answer=answer)}],

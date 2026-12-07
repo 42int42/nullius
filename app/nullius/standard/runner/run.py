@@ -115,7 +115,7 @@ TURN_SECONDS = 900
 DRIVER_SECONDS = 600                  # a driver's setup, oracle and score requests, each; limits.setup_seconds for setup
 IMAGE_SECONDS = 3600                  # an own image's pull or build (container.own_image)
 END_SECONDS = 120                     # a driver's answer to a unit's end (driver.unit_end)
-MAX_AGENT_SECONDS = 6 * 3600          # the longest a unit's own agent limit (setup's agent_seconds) may ask
+MAX_AGENT_SECONDS = 24 * 3600         # the longest a unit's own agent limit (setup's agent_seconds) may ask
 MAX_TURNS = 20
 # The phases of a unit whose time limit a run may set (``Run(timeouts=)``, ``cli run --timeout PHASE=SECONDS``):
 # its environment's setup, its own image's pull or build, the agent's whole work on it, the check, the score
@@ -3280,6 +3280,10 @@ class Run:
                     raise _Ended("AgentSetupError", "this unit tells the agent a history, then opens a new conversation "
                                  "that keeps it (agent.history/v1), and the agent did not say it can "
                                  "(agentCapabilities._meta.nullius.keepMemory)", retryable=False)
+                if history is not None and history.get("restore_memory") and not c.restores_memory():
+                    raise _Ended("AgentSetupError", "this unit asks each question from the memory as the history left "
+                                 "it (agent.history/v1, restore_memory), and the agent did not say it can "
+                                 "(agentCapabilities._meta.nullius.restoreMemory)", retryable=False)
                 prompt = setup.get("prompt", "")
                 answer = ""
                 limit = self.agent_limit(setup)
@@ -3402,16 +3406,26 @@ class Run:
             return date + said["text"]
         return date + "User: " + said["text"] + (f"\nAssistant: {said['reply']}" if said.get("reply") else "")
 
+    # agent.history/v1 with several questions: this many failed questions in a row end the unit (the agent is gone)
+    HISTORY_FAILS_IN_A_ROW = 3
+
     def tell_history(self, c, sid, history, transcript, left, limit, watch, cwd, mcp) -> str:
         """agent.history/v1 in one session: each of ``history["messages"]`` (``{text, date?, reply?}``) its own turn,
         then a new session that keeps the first one's memory (``keep_memory_after``), where ``history["question"]``
         (``{text, date?}``) is asked. The question's answer is the unit's answer; the history's replies are only kept
-        in the transcript."""
+        in the transcript.
+
+        ``history["questions"]`` in place of ``question`` (``[{id, text, date?}]``): the history is told once, then
+        each question is asked in a new session of its own that keeps the history's memory. The unit's answer is a
+        JSON object, each question's answer by its id; a question whose turn failed has ``{"error": ...}`` there, and
+        the others go on, until HISTORY_FAILS_IN_A_ROW fail in a row. The whole work keeps one limit.
+        ``history["restore_memory"]`` true: each question's session restores the memory as the history left it
+        (``new_session(restore=True)``), so no question sees what an earlier one made the agent remember."""
         def ask(sid, kind, said):
             text = self.history_text(kind, said)
-            transcript.append({"role": "user", "text": text, "history": kind})
+            transcript.append({"role": "user", "text": text, "history": kind, **({"id": said["id"]} if "id" in said else {})})
             try:
-                turn = c.prompt(sid, text, timeout=left(), meta={kind: said},
+                turn = c.prompt(sid, text, timeout=left(), meta={kind: {k: v for k, v in said.items() if k != "id"}},
                                 **({"cut": watch.event} if watch is not None else {}))
             except acp.Timeout as e:             # said as the whole work's limit, not the seconds this turn had left
                 raise acp.Timeout(f"the agent did not end its work in {int(limit)} s", e.events) from e
@@ -3420,8 +3434,21 @@ class Run:
         for said in history.get("messages") or []:
             ask(sid, "history", said)
         left()
-        sid = c.new_session(cwd, mcp, keep_memory_after=sid)
-        return ask(sid, "question", history["question"])
+        if "questions" not in history:
+            return ask(c.new_session(cwd, mcp, keep_memory_after=sid), "question", history["question"])
+        answers, failed, restore = {}, 0, bool(history.get("restore_memory"))
+        for said in history["questions"]:
+            left()
+            try:
+                answers[said["id"]] = ask(c.new_session(cwd, mcp, keep_memory_after=sid, restore=restore), "question", said)
+                failed = 0
+            except acp.AgentFailed as e:
+                answers[said["id"]] = {"error": f"AgentFailed: {e}"}
+                transcript.append({"role": "agent", "text": "", "error": str(e)})
+                failed += 1
+                if failed >= self.HISTORY_FAILS_IN_A_ROW:
+                    raise
+        return json.dumps(answers)
 
     # -- a Module, through its port -------------------------------------------
     def drive_feature(self, unit, ws, home, tag, setup, transcript, rl):
