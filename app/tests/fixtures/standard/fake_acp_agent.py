@@ -14,7 +14,9 @@
 - ``warn``: warns, then says ok - the warning a notice when the client takes them, else text, as an adapter does
 - a prompt whose ``_meta.nullius`` holds ``history``: says ok; one that holds ``question``: says, as JSON, the
   ``_meta.nullius`` of every prompt its session was told (a session opened to keep an earlier one's memory, with
-  FAKE_KEEPS_MEMORY=1, begins with that one's), and the question's
+  FAKE_KEEPS_MEMORY=1, begins with that one's), and the question's; a question whose text starts with ``fail``
+  answers the prompt with an error. With FAKE_RESTORES_MEMORY=1 it says it can restore memory too, and the
+  answer says whether its session was opened with ``restore``
 - anything else: says it back, upper-cased
 """
 import json
@@ -60,8 +62,12 @@ def turn(mid, sid, text, meta=None):
     if meta and "history" in meta:
         s["told"].append(meta)
         say(sid, "ok")
+    elif meta and "question" in meta and meta["question"]["text"].startswith("fail"):
+        send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32000, "message": "the question failed"}})
+        return
     elif meta and "question" in meta:
-        say(sid, json.dumps({"told": s["told"], "question": meta["question"], "text": text}))
+        say(sid, json.dumps({"told": s["told"], "question": meta["question"], "text": text,
+                             **({"restored": True} if s.get("restored") else {})}))
     elif words and words[0] == "hang":
         return
     elif words and words[0] == "loop":
@@ -152,12 +158,15 @@ for line in sys.stdin:
     if meth == "initialize":
         caps[0] = params.get("clientCapabilities") or {}
         keeps = {"_meta": {"nullius": {"keepMemory": True}}} if os.environ.get("FAKE_KEEPS_MEMORY") == "1" else {}
+        if keeps and os.environ.get("FAKE_RESTORES_MEMORY") == "1":
+            keeps["_meta"]["nullius"]["restoreMemory"] = True
         send({"jsonrpc": "2.0", "id": m["id"], "result": {"protocolVersion": 1, "agentCapabilities": keeps}})
     elif meth == "session/new":
         sid = "s%d" % (len(sessions) + 1)
         keep = ((params.get("_meta") or {}).get("nullius") or {})
         kept = list(sessions[keep["after"]]["told"]) if keep.get("keepMemory") and keep.get("after") in sessions else []
-        sessions[sid] = {"cwd": params["cwd"], "mcp": params.get("mcpServers") or [], "said": [], "told": kept}
+        sessions[sid] = {"cwd": params["cwd"], "mcp": params.get("mcpServers") or [], "said": [], "told": kept,
+                         "restored": keep.get("restore") is True}
         send({"jsonrpc": "2.0", "id": m["id"], "result": {"sessionId": sid}})
     elif meth == "session/prompt":
         text = " ".join(c.get("text", "") for c in params["prompt"])

@@ -2,10 +2,13 @@
   "schema": "nullius.benchmark/v1",
   "key": "locomo",
   "label": "LoCoMo",
-  "summary": "Each conversation is a unit: its sessions go into the memory under test once, each of its questions is recalled against it, and LoCoMo's reader prompt answers from what came back; each answer is scored by token F1.",
+  "summary": "Each conversation is a unit: its sessions go into the memory under test once, or to an agent a turn at a time, each of its questions is asked against it, and LoCoMo's reader prompt answers from what a memory recalled; each answer is scored by token F1.",
   "family": "capability",
   "needs": [
     "cap.memory/v1"
+  ],
+  "agent_needs": [
+    "agent.history/v1"
   ],
   "upstream": {
     "repository": "https://github.com/snap-research/locomo",
@@ -44,7 +47,8 @@
         "httpx==0.25.0",
         "pydantic==1.10.13"
       ]
-    }
+    },
+    "participant": true
   },
   "datasets": [
     {
@@ -168,6 +172,24 @@
       "setups": [
         "original",
         "model"
+      ]
+    },
+    "judge_prompt": {
+      "label": "Judge prompt",
+      "summary": "The prompt the judge asks, when the run names a judge model.",
+      "values": [
+        "mem0",
+        "strict"
+      ],
+      "default": "mem0",
+      "about": {
+        "mem0": "The prompt Mem0 published for LoCoMo, CORRECT or WRONG, generous with long answers.",
+        "strict": "LongMemEval's own judge prompts, its temporal-reasoning one for category 2: yes or no, the answer must contain the reference."
+      },
+      "setups": [
+        "original",
+        "model",
+        "yours"
       ]
     }
   },

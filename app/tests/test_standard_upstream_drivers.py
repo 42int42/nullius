@@ -621,6 +621,47 @@ class Locomo(unittest.TestCase):
                          {("gpt-4o-mini", 0.0, '{"type": "json_object"}')})
         self.assertIn("Gold answer: Paris; the capital\nGenerated answer: Paris\n", seen[2]["messages"][0]["content"])
 
+    def test_an_agent_is_told_each_turn_then_asked_each_question_on_the_last_sessions_date(self):
+        conv = {"speaker_a": "Ana", "speaker_b": "Bo",
+                "session_1": [{"speaker": "Ana", "text": "I moved to Paris."}, {"speaker": "Bo", "text": "Look!", "blip_caption": "a cat"}],
+                "session_1_date_time": "1:56 pm on 8 May, 2023",
+                "session_2": [{"speaker": "Bo", "text": "Still in Paris?"}], "session_2_date_time": "2:00 pm on 9 May, 2023"}
+        with open(self.data, "w") as f:
+            json.dump([{"sample_id": "s", "conversation": conv, "qa": self.QA + [{"question": "Adversarial?", "category": 5}]}], f)
+        p = _driver(self, self.b, self.up, self.data)
+        got = p.request("setup", unit="s", dir=self.tmp, participant="agent")
+        h = got["history"]
+        self.assertEqual(h["messages"], [{"text": "Ana: I moved to Paris.", "date": "1:56 pm on 8 May, 2023"},
+                                         {"text": "Bo: Look! [shares a photo: a cat]", "date": "1:56 pm on 8 May, 2023"},
+                                         {"text": "Bo: Still in Paris?", "date": "2:00 pm on 9 May, 2023"}])
+        self.assertEqual([q["id"] for q in h["questions"]], [f"s:{i}" for i in range(len(self.QA))])     # category 5 left out
+        self.assertEqual(h["questions"][3], {"id": "s:3", "text": "When did she run?", "date": "2:00 pm on 9 May, 2023"})
+        self.assertIs(h["restore_memory"], True)                       # each question from the memory the conversation left
+        self.assertEqual(got["agent_seconds"], 900 + 10 * 3 + 360 * len(self.QA))
+        self.assertIn("memory", p.request("setup", unit="s", dir=self.tmp))                  # a memory's plan is unchanged
+
+    def test_the_strict_judge_is_longmemevals_own_prompt_and_reading(self):
+        """judge_prompt strict: LongMemEval's get_anscheck_prompt, its temporal-reasoning prompt for category 2 and
+        its plain one otherwise, against the whole reference, temperature 0 and 10 tokens; "yes" in the reply counts."""
+        seen, base = _fake_model(self, "Yes.")
+        p = _driver(self, self.b, self.up, self.data, NULLIUS_OPTION_JUDGE_PROMPT="strict")
+        got = p.request("score", unit="s", dir=self.tmp, transcript=[], answer=json.dumps({f"s:{i}": "Paris" for i in range(len(self.QA))}),
+                        judge={"model": "gpt-4o-2024-08-06", "base_url": base, "key": "k"})
+        self.assertEqual({k: v for k, v in got["complement"].items() if k != "why"}, {"label": "Strict judge", "score": 1.0, "n": len(self.QA)})
+        self.assertEqual({(s["model"], s["temperature"], s["max_tokens"]) for s in seen}, {("gpt-4o-2024-08-06", 0, 10)})
+        self.assertNotIn("response_format", seen[0])
+        self.assertTrue(seen[2]["messages"][0]["content"].startswith(
+            "I will give you a question, a correct answer, and a response from a model. Please answer yes if the response "
+            "contains the correct answer. Otherwise, answer no."))
+        self.assertIn("Question: Which city?\n\nCorrect Answer: Paris; the capital\n\nModel Response: Paris\n\n", seen[2]["messages"][0]["content"])
+        self.assertIn("do not penalize off-by-one errors", seen[3]["messages"][0]["content"])      # category 2
+        self.assertNotIn("off-by-one", seen[2]["messages"][0]["content"])
+        _, base2 = _fake_model(self, "No, it does not.")
+        p2 = _driver(self, self.b, self.up, self.data, NULLIUS_OPTION_JUDGE_PROMPT="strict")
+        got2 = p2.request("score", unit="s", dir=self.tmp, transcript=[], answer=json.dumps({"s:2": "Rome"}),
+                          judge={"model": "gpt-4o-2024-08-06", "base_url": base2, "key": "k"})
+        self.assertEqual(got2["complement"]["score"], 0.0)
+
     def test_the_reader_is_run_chatgpt_as_published(self):
         """Its role follows the model's name, a name it does not know fails
         the question, and an API error is retried (here, once)."""
