@@ -926,7 +926,9 @@ class Run:
         backend = definitions.names.backend(backend)
         if backend not in BACKENDS:
             raise Refused(f"backend {backend!r} is not one of {list(BACKENDS)}")
-        other = definitions.by_way(other, (options or {}).get("way"))      # an agent with ACP and a CLI, as the run drives it
+        if "way" not in (options or {}) and match.way(bench, other) == "cli":
+            options = dict(options or {}, way="cli")       # only its CLI can run it: the run takes it, the job says so
+        whole, other = other, definitions.by_way(other, (options or {}).get("way"))      # as the run drives it
         if backend == "boat" and other.get("_way") == "cli" and "agent.conversation/v1" in (bench.get("needs") or []):
             raise BenchmarkRefused(f"{other['label']}'s CLI starts once a turn, and each start in a Boat VM sends it its workspace "
                           "again, over the work of its turns before: run its conversation over ACP, or on this machine or a host")
@@ -962,7 +964,9 @@ class Run:
         container.allow(network_requirements.allowed(self.network))      # every proxy the run starts, as cap below
         why = match.fit(bench, other)
         if why:
-            raise Refused(f"{other['label']} cannot run {bench['label']}: " + "; ".join(why))
+            can = match.other_way(bench, whole, (options or {}).get("way"))      # a way named that cannot: the one that can
+            raise Refused(f"{other['label']} cannot run {bench['label']}: " + "; ".join(why)
+                          + (f"; its {can.upper()} can: --option way={can}" if can else ""))
         self.relay_container = bool(relay_container)
         if relay_container and backend != "local":
             raise Refused("a separate relay container requires the local process backend")
@@ -1013,15 +1017,15 @@ class Run:
         role_env = dict(role_env or {})
         asked = {r: p for r, p in (("judge", judge_provider), ("simulator", simulator_provider))
                  if p and (p != provider or r in role_env)}
-        # A benchmark whose user a model plays: its driver's turns ask that model the same way, on <tag>-simulator.
-        # A control holds no conversation, so it never asks it.
-        sim = bench.get("simulator")
-        self.simulator_model = (simulator_model or providers.official_as(sim, asked.get("simulator", provider))) if sim else None
         # A control (definitions.control) calls no model: its run needs a key only for the benchmark's judge.
         ds = [d for d in bench["datasets"] if dataset in (None, d["id"])]
         if not ds:
             raise BenchmarkRefused(f"{bench['label']} has no dataset {dataset!r}: {[d['id'] for d in bench['datasets']]}")
         self.ds = ds[0]
+        # A benchmark whose user a model plays, on this dataset: its driver's turns ask that model the same way, on
+        # <tag>-simulator. A control holds no conversation, so it never asks it.
+        sim = definitions.simulator_of(bench, self.ds)
+        self.simulator_model = (simulator_model or providers.official_as(sim, asked.get("simulator", provider))) if sim else None
         # A benchmark scored by a model: the dataset's official judge, or the one asked for; its calls go through the relay
         # on a route of their own (<tag>-judge), recorded beside the unit's and never counted as the agent's.
         # The official one is written as its maker spells it; the run's provider may spell it otherwise.

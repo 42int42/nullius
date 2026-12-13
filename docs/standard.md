@@ -8,7 +8,7 @@ A pair is an **agent benchmark** × an **agent**, or a **Module benchmark** × a
 
 | Idea | Rule |
 | --- | --- |
-| Ports, not tags | A port is a named, versioned contract (`agent.workspace/v1`); its contract never changes. A benchmark lists the ports it **needs**; an agent or Module **offers** those its interface carries: ACP every agent port, a CLI [fewer](agents/add-manually.md#another-agent), a Module its kind's. A pair fits when every needed port is offered |
+| Ports, not tags | A port is a named, versioned contract (`agent.workspace/v1`); its contract never changes. A benchmark lists the ports it **needs**; an agent or Module **offers** those its interface carries: ACP every agent port, a CLI [fewer](agents/add-manually.md#another-agent), either way less what its code drops (`lacks`), a Module its kind's. A pair fits when every needed port is offered |
 | Kits | Each port's **conformance kit**, `cli conform`, scores it: passed, failed or not run. A failed kit refuses no run |
 | Nullius stands in the middle | It starts the agent, hands it the environment, and is its model endpoint: the **relay** holds the key and records every call |
 
@@ -455,7 +455,7 @@ An `answer` or `score` error that begins `EnvironmentSetupError: `, `VerifierErr
 | `gated` | `true` for a benchmark whose tasks are gated: a unit's failing model endpoint (the agent's, the judge's, the simulated user's) is kept as its status and class, never the provider's words |
 | `score.judge` | `{model, says, retired?, served_as?}`: the official judge. Its route (`<unit>-judge`) is asked as that model, recorded beside the unit's calls, never as the agent's. A dataset's own `judge`, the same shape, replaces it there. `cli run --judge-model` asks another. `retired: true`: no default; an agent's run without `--judge-model` is refused, a control's gets no judge. `served_as`: `{provider: name}` where a provider lists the model under another name |
 | `score.experiment_judge` | `{label, model, says}`: a judge beside the score, never in its place, on a benchmark with no official one. Runs only on `--judge-model`, on the same route; `model` is the one its source used, never a default |
-| `simulator` | `{model, says, served_as?}`, with `agent.conversation/v1` or `agent.computer/v1`: the simulated people's model, on `<unit>-simulator`. A conversation opens with a `turn` on an empty transcript, its message after `setup`'s prompt and a blank line; a desktop gets the route in `task_given`. A control never asks it. `cli run --simulator-model` asks another |
+| `simulator` | `{model, says, served_as?, datasets?}`, with `agent.conversation/v1` or `agent.computer/v1`: the simulated people's model, on `<unit>-simulator`; `datasets`, the only ones that call it, default all. A conversation opens with a `turn` on an empty transcript, its message after `setup`'s prompt and a blank line; a desktop gets the route in `task_given`. A control never asks it. `cli run --simulator-model` asks another |
 | `leaderboard` | `{says, simulator?, judge?, bench_options?, repeat?}`: what the upstream's leaderboard fixes besides the ranked model, from its own submission rules - the user simulator's and judge's models, the benchmark's options it sets and the fewest attempts per unit. The builder then offers **Like the leaderboard** |
 | `agent_options` | `{option: value}`: what every agent that has the option runs with on this benchmark, as its rules require (`web_tools: off`). A run giving another value is refused; the builder shows it fixed. An agent without the option runs as it is |
 | `limits.turns` | At most this many agent turns in a conversation (default 20; `cli run --max-turns` forces another) |
@@ -564,7 +564,7 @@ An agent or a Module may keep several versions in its one file: an older release
 | `versions` | Each version's `upstream`, `install`, and when it must, `start`, `model` or `env`; `default` names the one offered |
 | Naming | The agent's own release, `codex@0.160.1`, wherever a key is taken; a bare `codex` is its default; `locomo@main`, the name pages show, when one version has it; an old name in `was` still resolves |
 | `cli new version KEY VERSION` | Adds one from the default's block, nothing proven; a file without `versions` is turned into one first, proofs kept |
-| Proof per version | A version runs nothing until `cli conform KEY@VERSION` passes; without `versions`, a proof on another `upstream.version` does not count |
+| Proof per version | A version runs what its ports offer, before any `cli conform KEY@VERSION`. Kit scores are per version; without `versions`, a proof on another `upstream.version` does not count |
 | In jobs | In the job name (`…__codex-0.160.1`) and the trial's `agent_info` |
 | `upstream.origin` | `official` (default) or `experiment`, another source or someone's fixes; unsaid, a version with `upstream.fixes`, or another `repository` than the shared one, is an experiment, and a benchmark's takes its `benchmark.json` `origin` |
 | `upstream.adapter` | `{package, version, license}` of the ACP adapter an agent without native ACP runs through; its ACP scores hold for that adapter version only |

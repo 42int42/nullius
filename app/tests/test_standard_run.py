@@ -1064,6 +1064,13 @@ class RunTest(unittest.TestCase):
         # only its CLI has passed the kits: a run naming no way still drives it over ACP, the scores choose nothing
         cli_only = dict(both, proven={"cli": dict(fake["proven"])})
         self.assertNotIn("way", run.Run(bench, cli_only, name="auto", unsandboxed=True, **kw).options)
+        # its ACP drops a port the benchmark needs (`lacks`): a run naming no way takes its CLI, the job says so; one
+        # naming ACP is refused, pointing to its CLI, never switched
+        lacking = dict(both, lacks={"acp": ["agent.workspace/v1"]})
+        lacking["offers"] = definitions.offers_of(lacking)
+        self.assertEqual(run.Run(bench, lacking, name="auto-cli", unsandboxed=True, **kw).options["way"], "cli")
+        with self.assertRaisesRegex(run.Refused, r"agent\.workspace/v1.*; its CLI can: --option way=cli$"):
+            run.Run(bench, lacking, name="named-acp", unsandboxed=True, options={"way": "acp"}, **kw)
 
     def test_an_agents_cli_that_fails_keeps_what_it_printed(self):
         """Hermes prints its error on stdout: a run that fails keeps it in the log, and its end is the trial's error."""
@@ -1477,6 +1484,14 @@ class RunTest(unittest.TestCase):
         typed = run.Run(b, o, model="m", provider="openrouter", env=env, unsandboxed=True, jobs_root=self.tmp,
                         judge_model="anthropic/claude-x", simulator_model="openai/gpt-5")
         self.assertEqual((typed.judge_model, typed.simulator_model), ("anthropic/claude-x", "openai/gpt-5"))   # what was typed goes as typed
+        # a simulator scoped to other datasets: this one's run asks none, and refuses its own provider
+        scoped = dict(b, simulator=dict(b["simulator"], datasets=["talk"]), datasets=b["datasets"] + [{"id": "talk", "units": 1}])
+        for ds, want in (("all", None), ("talk", "openai/gpt-4.1-2025-04-14")):
+            r = run.Run(scoped, o, model="m", provider="openrouter", env=env, unsandboxed=True, jobs_root=self.tmp, dataset=ds)
+            self.assertEqual(r.simulator_model, want)
+        with self.assertRaisesRegex(run.Refused, "--simulator-provider: .* has no user simulator"):
+            run.Run(scoped, o, model="m", provider="openrouter", env=dict(env, OPENAI_API_KEY="k"), unsandboxed=True,
+                    jobs_root=self.tmp, dataset="all", simulator_provider="openai")
 
     def test_an_experiment_judge_runs_only_as_the_model_the_run_names(self):
         b = definitions.get("benchmark", "fakebench", ROOT)

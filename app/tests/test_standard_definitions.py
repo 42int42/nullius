@@ -158,6 +158,18 @@ class Problems(unittest.TestCase):
         self.assertEqual([definitions.judge_of(d, x)["model"] for x in d["datasets"]], ["claude-opus-4.6", "gpt-4o"])
         self.bad(BENCH, "benchmark", lambda d: d["datasets"][0].update(judge=own), "datasets[0].judge")
 
+    def test_a_simulator_may_play_the_user_of_some_datasets_alone(self):
+        sim = {"model": "claude-opus-4.6", "says": "a customer"}
+        d = dict(BENCH, needs=["agent.conversation/v1"], datasets=[BENCH["datasets"][0], {"id": "talk", "units": 1}])
+        for scope, want in ((None, ["claude-opus-4.6", "claude-opus-4.6"]), (["talk"], [None, "claude-opus-4.6"])):
+            x = dict(d, simulator=dict(sim, **({"datasets": scope} if scope else {})))
+            self.assertEqual(definitions.problems(x, "benchmark"), [])
+            self.assertEqual([(definitions.simulator_of(x, ds) or {}).get("model") for ds in x["datasets"]], want)
+            self.assertEqual(definitions.simulator_of(x, "talk"), definitions.simulator_of(x), "by id; none given, the benchmark's")
+        for scope in ([], ["gone"], ["talk", "talk"], "talk", [1]):
+            with self.subTest(scope=scope):
+                self.bad(d, "benchmark", lambda y: y.update(simulator=dict(sim, datasets=scope)), "simulator.datasets")
+
     def test_an_example_is_marked_true_or_false_on_an_agent_or_a_feature(self):
         self.assertEqual(definitions.problems(dict(AGENT, example=True), "agent"), [])
         self.bad(AGENT, "agent", lambda d: d.update(example="yes"), "example: true or false")
@@ -198,14 +210,23 @@ class Problems(unittest.TestCase):
                  "upstream.tested")
 
     def test_an_agents_cli_offers_only_what_its_commands_take(self):
-        """Tools need the {mcp} file in each of its commands, a conversation a resume; ACP carries every port. What it
-        offers is never read from a file, its proofs or a claim."""
+        """Tools need the {mcp} file in each of its commands, a conversation a resume; ACP carries every port; either
+        way, less what its ``lacks`` names. What it offers is never read from a file, its proofs or a claim."""
         offers = lambda start, **kw: definitions.resolve(dict(AGENT, start=start, **kw))["offers"]
         self.assertEqual(offers({"command": ["bot", "{prompt}"]}), ["agent.task/v1", "agent.workspace/v1", "agent.search/v1"])
         self.assertNotIn("agent.tools/v1", offers({"command": ["bot", "{mcp}", "{prompt}"], "resume": ["bot", "-c", "{prompt}"]}))
         every = [p for p in ports.PORTS if ports.family(p) == "agent"]
         self.assertEqual(offers({"command": ["bot", "{mcp}", "{prompt}"], "resume": ["bot", "-c", "{mcp}", "{prompt}"]}), every)
         self.assertEqual(offers({"acp": ["bot"]}, offers=["agent.task/v1"], proven={}), every)
+        # what a way's own code drops (an adapter that never passes MCP servers on), that way alone
+        both = {"acp": ["bot"], "command": ["bot", "{mcp}", "{prompt}"], "resume": ["bot", "-c", "{mcp}", "{prompt}"]}
+        mcp = ["agent.tools/v1", "agent.browser/v1", "agent.computer/v1"]
+        got = definitions.resolve(dict(AGENT, start=both, lacks={"acp": mcp, "cli": ["agent.computer/v1"]}))
+        self.assertEqual(got["offers"], [p for p in every if p not in mcp])
+        self.assertEqual(definitions.by_way(got)["offers"], got["offers"])
+        self.assertEqual(definitions.by_way(got, "cli")["offers"], [p for p in every if p != "agent.computer/v1"])
+        self.bad(AGENT, "agent", lambda d: d.update(lacks={"cli": ["agent.tools/v1"]}), "lacks:")          # it has no CLI
+        self.bad(AGENT, "agent", lambda d: d.update(lacks={"acp": ["cap.memory/v1"]}), "lacks:")
         self.bad(AGENT, "agent", lambda d: d.update(start={"command": ["bot", "{prompt}"], "resume": ["bot", "-c"]}), "start.resume: carries {prompt}")
         self.assertEqual(definitions.problems(dict(AGENT, start={"command": ["bot", "{mcp}", "{prompt}"]}, offers=["agent.conversation/v1"]), "agent"), [])
 

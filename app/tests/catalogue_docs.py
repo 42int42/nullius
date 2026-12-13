@@ -275,8 +275,8 @@ def render_agents_index() -> str:
         rows.append([_link(a.get("label", ""), _page_of(a)), _chips(_ref(v) for v in versions), a.get("summary", ""),
                      _driven(a), _from(a), _licence(a) or "not stated"])
     out += [_table(["Agent", "Versions (bare key: the default)", "What it is", "Driven over", "From", "Licence"], rows), "",
-            "- ACP takes every port; a CLI [fewer](../add-manually.md#another-agent). "
-            "An agent with both runs either way (`--option way=cli`), each scored apart."]
+            "- ACP takes every port; a CLI [fewer](../add-manually.md#another-agent); either way less what its code drops (`lacks`). "
+            "An agent with both runs either way (`--option way=cli`; by default ACP, or the CLI when only it fits), each scored apart."]
     if examples:
         out += ["- Examples, never offered for a run: "
                 + "; ".join(f"`{_ref(a)}` ({a.get('label')}: {a.get('summary')})" for a in examples)]
