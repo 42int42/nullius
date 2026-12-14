@@ -444,8 +444,8 @@ def entries(kind: str, benches: Optional[List[dict]] = None, every: bool = False
     """The agents (or Modules) as the Agents page and the builder's Setup step list them, each with its ports,
     each port's kit score, and its fits (``match.fit``) on ``benches`` (default: every benchmark of its family,
     and for an agent every Module benchmark that also takes one (``agent_needs``), default versions), and the
-    definitions with problems. ``own``: and the benchmarks' own agents (``definitions.benchmark_agents``). ``way``: an agent with ACP and a CLI as that way drives it
-    (``definitions.by_way``), its ports and fits that way's; with none, each port's better score of the two ways
+    definitions with problems. ``own``: and the benchmarks' own agents (``definitions.benchmark_agents``).
+    ``way``: an agent with ACP and a CLI as that way drives it (``definitions.by_way``), its ports and fits that way's; with none, each port's better score of the two ways
     and each fit the way a run naming none takes (``match.way``). A fit's ``way`` is the way it was judged (None for
     an agent without two), ``ways`` those that can run it, ACP first. A port's ``state``: ``proven`` or ``failed``, its kit's
     last score; ``not run``; ``no kit yet``; ``not for it``, a port it cannot be given."""
