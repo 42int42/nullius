@@ -641,6 +641,34 @@ class Locomo(unittest.TestCase):
         self.assertEqual(got["agent_seconds"], 900 + 10 * 3 + 360 * len(self.QA))
         self.assertIn("memory", p.request("setup", unit="s", dir=self.tmp))                  # a memory's plan is unchanged
 
+    def test_the_blind_dataset_names_each_conversation_u_n_in_the_files_order_and_the_score_says_which(self):
+        """locomo10-blind: units u1, u2... so a trial's folder does not name its conversation; each request reads the
+        alias back to it, and the score names it."""
+        conv = {"speaker_a": "Ana", "speaker_b": "Bo", "session_1": [{"speaker": "Ana", "text": "Hi."}],
+                "session_1_date_time": "1:56 pm on 8 May, 2023"}
+        with open(self.data, "w") as f:
+            json.dump([{"sample_id": "conv-a", "conversation": conv, "qa": self.QA},
+                       {"sample_id": "conv-b", "conversation": conv, "qa": self.QA[:1]}], f)
+        p = _driver(self, self.b, self.up, self.data)
+        self.assertEqual(p.request("units", dataset="locomo10-blind")["units"], ["u1", "u2"])
+        self.assertEqual(p.request("units", dataset="locomo10")["units"], ["conv-a", "conv-b"])
+        listed = p.request("describe", dataset="locomo10-blind")["units"]
+        self.assertEqual((list(listed), listed["u2"]["text"], listed["u2"]["questions"][0]["id"]), (["u1", "u2"], "1 sessions, 1 questions", "conv-b:0"))
+        h = p.request("setup", unit="u2", dir=self.tmp, participant="agent")["history"]
+        self.assertEqual([q["id"] for q in h["questions"]], ["conv-b:0"])                    # u2 is the second conversation
+        self.assertEqual(h["messages"], [{"text": "Ana: Hi.", "date": "1:56 pm on 8 May, 2023"}])
+        got = p.request("score", unit="u2", dir=self.tmp, transcript=[], answer=json.dumps({"conv-b:0": "Paris"}))
+        self.assertEqual((got["detail"]["conversation"], got["detail"]["questions"]), ("conv-b", 1))
+        self.assertEqual(p.request("score", unit="conv-a", dir=self.tmp, transcript=[], answer="{}")["detail"]["conversation"], "conv-a")
+        with self.assertRaisesRegex(Exception, "unknown unit u3: the file has 2 conversations"):
+            p.request("setup", unit="u3", dir=self.tmp, participant="agent")
+        # a task set made on locomo10-blind names its conversations u<n>: each is read back to its conversation
+        q = _driver(self, self.b, self.up, self.data, NULLIUS_TASK_QUESTIONS=json.dumps({"u2": ["conv-b:0"]}))
+        self.assertEqual(q.request("units", dataset="locomo10-blind")["units"], ["u1", "u2"])
+        h = q.request("setup", unit="u2", dir=self.tmp, participant="agent")["history"]
+        self.assertEqual([x["id"] for x in h["questions"]], ["conv-b:0"])
+        self.assertEqual(len(q.request("setup", unit="u1", dir=self.tmp, participant="agent")["history"]["questions"]), len(self.QA))
+
     def test_the_strict_judge_is_longmemevals_own_prompt_and_reading(self):
         """judge_prompt strict: LongMemEval's get_anscheck_prompt, its temporal-reasoning prompt for category 2 and
         its plain one otherwise, against the whole reference, temperature 0 and 10 tokens; "yes" in the reply counts."""
