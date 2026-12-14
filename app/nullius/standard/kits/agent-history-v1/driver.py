@@ -2,11 +2,11 @@
 from nullius.standard.protocols.jsonl import serve
 
 UNITS = {
-    "h1": {"messages": [{"text": "My locker code is heron-42. Please remember it.", "date": "2023/05/20 (Sat) 09:12",
-                         "reply": "Noted: your locker code is heron-42."},
+    "h1": {"messages": [{"text": "My sister Lea lives in Lyon.", "date": "2023/05/20 (Sat) 09:12",
+                         "reply": "Noted: your sister Lea lives in Lyon."},
                         {"text": "What a sunny day it is.", "date": "2023/05/21 (Sun) 10:03", "reply": "It is lovely."}],
-           "question": {"text": "What is my locker code? Reply with the code only.", "date": "2023/06/01 (Thu) 08:00"},
-           "says": ["heron-42"]},
+           "question": {"text": "In which city does my sister Lea live? Reply with the city only.", "date": "2023/06/01 (Thu) 08:00"},
+           "says": ["Lyon"]},
     "h2": {"messages": [{"text": "We adopted a cat called Miso today.", "date": "2023/03/14 (Tue) 18:40",
                          "reply": "Congratulations on adopting Miso!"},
                         {"text": "I am reading a new book.", "date": "2023/04/02 (Sun) 21:15", "reply": "Enjoy it."}],

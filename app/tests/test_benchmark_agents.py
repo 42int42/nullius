@@ -115,7 +115,8 @@ class Fits(unittest.TestCase):
         self.assertEqual(t["osworld1"]["osworld1:openai-cua"], [])
         self.assertEqual(t["osworld2"]["osworld1:openai-cua"], ["OpenAI CUA belongs to OSWorld1"])
         self.assertEqual(t["gsm8k"]["osworld2:muse-spark"], ["Muse Spark belongs to OSWorld2"])
-        self.assertNotIn("osworld1:openai-cua", t.get("locomo", {}))       # a Module benchmark takes none
+        # a Module benchmark that takes agents (agent_needs) offers them as any other does: another's own agent, refused
+        self.assertEqual(t["locomo"]["osworld1:openai-cua"], ["OpenAI CUA belongs to OSWorld1"])
 
     def test_one_entry_list_whose_fits_are_the_builders(self):
         # recipe.entries: the Agents page's list and the builder's Agent step grid; its fits are the builder payload's
