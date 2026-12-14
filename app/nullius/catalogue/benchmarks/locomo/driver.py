@@ -120,6 +120,7 @@ def selected_questions():
     selected = json.loads(os.environ.get("NULLIUS_TASK_QUESTIONS", "{}"))
     if not isinstance(selected, dict):
         raise ValueError("task set questions: expected a mapping by conversation")
+    selected = {conversation(unit): ids for unit, ids in selected.items()}   # a set made on locomo10-blind names u<n>
     for unit, ids in selected.items():
         if unit not in load():
             raise ValueError(f"task set questions: unknown conversation {unit}")
@@ -138,20 +139,41 @@ def questions(unit):
             if q.get("category") in CATEGORIES and (selected is None or f"{unit}:{i}" in selected)}
 
 
+# The dataset locomo10-blind: the same conversations named u1 to u10, in the file's order (u1 conv-26, u2 conv-30, ...),
+# so a trial's folder - which an agent can see in its own paths - does not name the conversation. Each request's unit is
+# read back to its conversation before anything else (``conversation``); the score says which one it was.
+BLIND = "locomo10-blind"
+ALIAS_RE = re.compile(r"u([1-9][0-9]*)")
+
+
+def conversation(unit):
+    """The conversation a unit names: its own id, or for a blind alias ``u<n>`` the n-th conversation of the file."""
+    m = ALIAS_RE.fullmatch(unit or "")
+    if not m:
+        return unit
+    convs = list(load())
+    n = int(m.group(1))
+    if n > len(convs):
+        raise ValueError(f"unknown unit {unit}: the file has {len(convs)} conversations")
+    return convs[n - 1]
+
+
 def units(dataset, setup=None):
     selected_questions()
+    if dataset == BLIND:
+        return {"units": [f"u{n}" for n in range(1, len(load()) + 1)]}
     return {"units": list(load())}
 
 
 def describe(dataset, **_):
     out = {}
     for unit in units(dataset)["units"]:
-        conv = load()[unit]
+        conv = load()[conversation(unit)]
         c = conv["conversation"]
         n = sum(1 for k in c if k.startswith("session_") and not k.endswith("date_time"))
         out[unit] = {"title": f"{c.get('speaker_a')} and {c.get('speaker_b')}",
-                     "text": f"{n} sessions, {len(questions(unit))} questions",
-                     "questions": [{"id": i, "text": q["question"]} for i, q in questions(unit).items()]}
+                     "text": f"{n} sessions, {len(questions(conversation(unit)))} questions",
+                     "questions": [{"id": i, "text": q["question"]} for i, q in questions(conversation(unit)).items()]}
     return {"units": out}
 
 
@@ -435,7 +457,7 @@ def score(unit, dir, transcript, answer, setup=None, judge=None, **_):
                for qid, q in zip(questions(unit), qa)]
         also = judged([(q, row["answer"] or "", row) for q, row in zip(qa, per) if isinstance(row["f1"], (int, float))], judge) if judge else None
         return {"reward": sum(got) / len(got) if got else 0.0, **({"parts": parts} if got else {}), **({"complement": also} if also else {}),
-                "detail": dict({"questions": len(qa), "scored": len(got), "model": model, "per_question": per}, **rag)}
+                "detail": dict({"conversation": unit, "questions": len(qa), "scored": len(got), "model": model, "per_question": per}, **rag)}
     asked = questions(unit)
     given = json.loads(answer) if answer else {}                 # nop: nothing, so every answer empty
     got = {i: given.get(i, "") for i in asked if not isinstance(given.get(i), dict)}
@@ -452,7 +474,7 @@ def score(unit, dir, transcript, answer, setup=None, judge=None, **_):
     also = judged([(q, got[i], row) for (i, q), row in zip(asked.items(), per) if i in f1], judge) if judge else None
     return {"reward": sum(f1.values()) / len(f1) if f1 else 0.0, **({"parts": {"n": len(f1), "by": "category", "parts": parts}} if f1 else {}),
             **({"complement": also} if also else {}),
-            "detail": {"questions": len(asked), "scored": len(f1), "per_question": per}}
+            "detail": {"conversation": unit, "questions": len(asked), "scored": len(f1), "per_question": per}}
 
 
 def oracle(unit, dir):
@@ -463,6 +485,8 @@ HANDLERS = {"describe": describe, "units": units, "setup": setup, "produce": pro
 for line in sys.stdin:
     try:
         req = json.loads(line)
+        if "unit" in req:                              # a blind alias is its conversation from here on
+            req["unit"] = conversation(req["unit"])
         out = HANDLERS[req.pop("op")](**req)
     except Exception as e:
         out = {"error": f"{type(e).__name__}: {e}"}
