@@ -17,7 +17,7 @@
   };
   // a control of a pane drawn again on each answer, found again by its key
   const keyed = (node, key) => { node.dataset.key = key; return node; };
-  const number = value => Number(value).toLocaleString();
+  const number = value => Number(value).toLocaleString('en-US').replace(/,/g, '\u202f');
   // A picture of the conversation over the page: one dialog, made at the first, closed by Close, Esc or a click
   // outside the picture (on the backdrop, which is the dialog itself)
   let viewer = null;
@@ -117,7 +117,8 @@
     const change = patch => { state = {...state, ...patch}; loadConversation(); };
     // The view by model call: one row a call, then what it sent, its answer and the steps under it.
     const clock = iso => { const at = new Date(iso); return Number.isNaN(at.getTime()) ? '' : at.toLocaleTimeString(); };
-    const size = value => value >= 1048576 ? `${(value / 1048576).toFixed(1)} MB` : `${number(Math.max(1, Math.round(value / 1024)))} KB`;
+    // bytes as parse.size prints them: "640 B", "213.4 kB", "1.3 MB"
+    const size = value => { for (const [unit, scale] of [['GB', 1e9], ['MB', 1e6], ['kB', 1e3]]) if (value * 20000 >= 19999 * scale) return `${(value / scale).toFixed(1)} ${unit}`; return `${value} B`; };
     const said = value => typeof value === 'string' ? value : JSON.stringify(value);
     const part = (title, children) => { const box = el('div', 'call-part'); box.append(el('h4', '', title), ...children); return box; };
     const picture = p => {
