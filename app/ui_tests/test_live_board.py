@@ -656,7 +656,7 @@ for (const query of ['', '?view=live', '?view=logs', '?view=results']) {
         out = self.render(dict(s, trials=[dict(quiet, timeout_sec=None)]), selected=quiet["trial"])
         self.assertNotIn(">Steps<", out["flight"]); self.assertNotIn(">Tokens<", out["flight"])   # nothing reported them: no column
         self.assertNotRegex(visible(out["flight"]), r"\d:\d\d of ")                             # no limit: the time alone
-        self.assertNotIn("of —", visible(out["flight"])); self.assertNotIn("no limit", out["drawer"])
+        self.assertNotIn("of –", visible(out["flight"])); self.assertNotIn("no limit", out["drawer"])
         text = self.board(out)
         self.assertNotIn("step 0", text); self.assertNotIn("tokens 0", text); self.assertNotIn("$0", text)
         self.assertNotIn("Steps", out["drawer"]); self.assertNotIn("Cost", out["drawer"])        # the drawer lists only what was reported
@@ -700,7 +700,7 @@ for (const query of ['', '?view=live', '?view=logs', '?view=results']) {
         timed, open_ended = self.running_with(), self.running_with(timeout_sec=None)
         self.assertIn("execution 2m 40s of 1h 00m", visible(timed["flight"])); self.assertIn("execution, 2m 40s of 1h 00m", visible(timed["drawer"]))
         self.assertIn("execution 2m 40s 8", visible(open_ended["flight"])); self.assertIn("execution, 2m 40s · my-agent", visible(open_ended["drawer"]))
-        self.assertNotIn("of —", visible(open_ended["flight"])); self.assertNotIn("no limit", open_ended["drawer"])
+        self.assertNotIn("of –", visible(open_ended["flight"])); self.assertNotIn("no limit", open_ended["drawer"])
 
     def test_renderer_draws_a_feed_without_the_runners_counts_as_before(self):
         """No step limit and no calls on any trial: no calls column, the bare step, the columns as they were."""
@@ -732,7 +732,7 @@ for (const query of ['', '?view=live', '?view=logs', '?view=results']) {
 
     def test_renderer_reads_harbors_recorded_progress_run(self):
         # The P3 recording: four reporting trials carry step, tokens and a
-        # redacted activity line; four silent ones read "—" in those cells; the header has a measured rate.
+        # redacted activity line; four silent ones read "–" in those cells; the header has a measured rate.
         s = json.loads((FIXTURE / "harbor-progress-x8" / "expected.json").read_text())
         self.assertGreater(s["tokens_per_sec"], 0)
         live = dict(s, state="running", running=True, finished_at=None,
@@ -741,7 +741,7 @@ for (const query of ['', '?view=live', '?view=logs', '?view=results']) {
         self.assertEqual(out["flight"].count('<tr class="lb-row'), 8)
         self.assertIn(">Steps<", out["flight"]); self.assertIn(">Tokens<", out["flight"])   # some trial reported them: the columns show
         self.assertEqual(out["flight"].count('class="lb-line"'), 4)          # one activity line per reporting trial
-        self.assertEqual(out["flight"].count('class="lb-line na"'), 4)       # and "—" for the silent ones
+        self.assertEqual(out["flight"].count('class="lb-line na"'), 4)       # and "–" for the silent ones
         self.assertIn("[REDACTED]", out["flight"])
         meta = visible(out["meta"])
         self.assertNotIn("cached", meta); self.assertIn("2.7k out", meta)      # no cache count was reported: absent, not 0
@@ -755,7 +755,7 @@ for (const query of ['', '?view=live', '?view=logs', '?view=results']) {
         out = self.render(s)
         self.assertTrue(out["status"].startswith("preparing: tasks"))
         self.assertIn("0<small>/?</small>", out["stats"]); self.assertNotIn("/0", out["stats"]); self.assertNotIn("null", out["stats"])
-        self.assertIn('class="v na">—</span>', out["stats"])                  # queued: not yet known
+        self.assertIn('class="v na">–</span>', out["stats"])                  # queued: not yet known
         after = self.render(json.loads((FIXTURE / "harbor-prepare-x4" / "expected.json").read_text()))
         self.assertIn("4<small>/4</small>", after["stats"]); self.assertTrue(after["finished"])
 
@@ -818,10 +818,10 @@ for (const query of ['', '?view=live', '?view=logs', '?view=results']) {
 
         early = self.render(json.loads((FIXTURE / "two-agents-undecided" / "expected.json").read_text()))
         self.assertEqual(early["lanes"], 2); self.assertIn('data-winners="2"', early["winners"])
-        self.assertIn('<td class="num">1.00</td><td class="num"><span class="na">—</span></td><td><span class="lb-open">undecided</span></td></tr>', early["winners"])
-        self.assertIn('<td class="num"><span class="na">—</span></td><td class="num"><span class="na">—</span></td><td><span class="lb-open">undecided</span></td></tr>', early["winners"])
+        self.assertIn('<td class="num">1.00</td><td class="num"><span class="na">–</span></td><td><span class="lb-open">undecided</span></td></tr>', early["winners"])
+        self.assertIn('<td class="num"><span class="na">–</span></td><td class="num"><span class="na">–</span></td><td><span class="lb-open">undecided</span></td></tr>', early["winners"])
         text = visible(early["winners"])
-        self.assertIn("tau3-bench__tau3-airline-0 1.00 — undecided tau3-bench__tau3-retail-0 — — undecided", text)
+        self.assertIn("tau3-bench__tau3-airline-0 1.00 – undecided tau3-bench__tau3-retail-0 – – undecided", text)
         self.assertEqual(text.count("undecided"), 2)
         self.assertNotIn("tie", text.replace("A tie names nobody", "")); self.assertNotIn('class="lb-win"', early["winners"])
         self.assertEqual(visible(early["lanesLine"]).count("0 won"), 2)
