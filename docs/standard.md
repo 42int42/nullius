@@ -43,7 +43,7 @@ A pair is an **agent benchmark** × an **agent**, or a **Module benchmark** × a
 
 `agent.history/v1` is how a Module benchmark that also takes an agent (`agent_needs`) gives it a history. `setup` returns `{history: {messages: [{text, date?, reply?}], question: {text, date?}}}`. Each message is its own `session/prompt`, its fields in `_meta.nullius.history`. Then a `session/new` with `_meta.nullius: {keepMemory: true, after: <the first session's id>}`, then the question with `_meta.nullius.question`; its answer is the unit's. The prompt's text is the same fields in plain words (`Date: …`, `User: …`, `Assistant: …`) for an agent that reads only text. Its adapter may write its own form from `_meta` instead, and does what its product needs to keep memory across the new session.
 
-An agent says it can in `initialize`: `agentCapabilities._meta.nullius.keepMemory: true`. Without it, a unit with a history is refused as `AgentSetupError`, never run with a forgetful restart. A command agent cannot offer the port.
+An agent says it can in `initialize`: `agentCapabilities._meta.nullius.keepMemory: true`. Without it, a unit with a history is refused as `AgentSetupError`, never run with a forgetful restart. An agent driven through its CLI alone cannot offer the port: it keeps no session.
 
 ### Native capabilities and composition
 
