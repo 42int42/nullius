@@ -46,6 +46,12 @@ def agent(keeps=True):
                 env={"FAKE_KEEPS_MEMORY": "1" if keeps else "0"})
 
 
+def cli_only():
+    """The fake agent through a CLI alone: one prompt a run, no session to keep, so no agent.history/v1."""
+    o = definitions.get("agent", "fake", ROOT)
+    return definitions.by_way(dict(o, start=dict(o["start"], command=["fake", "{prompt}"])), "cli")
+
+
 class Port(unittest.TestCase):
     def test_the_port_is_an_agents_with_its_kit(self):
         self.assertEqual(ports.family("agent.history/v1"), "agent")
@@ -65,12 +71,13 @@ class Port(unittest.TestCase):
 
 
 class Matching(unittest.TestCase):
-    def test_longmemeval_takes_a_memory_and_an_agent_that_proved_the_port(self):
+    def test_longmemeval_takes_a_memory_and_an_agent_over_acp_and_refuses_a_cli(self):
         self.assertEqual(BENCH["agent_needs"], ["agent.history/v1"])
         self.assertEqual(BENCH["needs"], ["cap.memory/v1"])
         self.assertEqual(match.fit(BENCH, agent()), [])
-        plain = definitions.get("agent", "fake", ROOT)
-        self.assertIn("agent.history/v1", " ".join(match.fit(BENCH, plain)))
+        plain = definitions.get("agent", "fake", ROOT)                     # over ACP: offered, its kit score refuses nothing
+        self.assertEqual(match.fit(BENCH, plain), [])
+        self.assertIn("agent.history/v1", " ".join(match.fit(BENCH, cli_only())))
         memory = {"_kind": "module", "key": "m", "label": "M", "kind": "memory", "offers": ["cap.memory/v1"],
                   "proven": {"cap.memory/v1": {"passed": "2/2"}}}
         self.assertEqual(match.fit(BENCH, memory), [])
@@ -88,7 +95,7 @@ class Matching(unittest.TestCase):
 class Recipe(unittest.TestCase):
     def defs(self, keeps=True):
         bundled = {k: definitions.load(k)[0] for k in ("benchmark", "agent", "module")}
-        o = dict(agent(), _ref="fake", key="fake") if keeps else definitions.get("agent", "fake", ROOT)
+        o = dict(agent(), _ref="fake", key="fake") if keeps else dict(cli_only(), _ref="fake", key="fake")
         return dict(bundled, agent=bundled["agent"] + [o])
 
     def compiled(self, defs):
@@ -96,14 +103,14 @@ class Recipe(unittest.TestCase):
                                "dataset": "longmemeval_s", "other": "fake", "provider": "openai", "model": "gpt-5-mini", "limit": 2,
                                "concurrency": 1, "unsandboxed": True, "where": "local"}, defs)
 
-    def test_an_agent_that_proved_the_port_is_a_plan_on_longmemeval(self):
+    def test_an_agent_over_acp_is_a_plan_on_longmemeval(self):
         out = self.compiled(self.defs())
         self.assertEqual(out["errors"], [])
         self.assertIn("run longmemeval fake ", out["script"])
         self.assertIn("--unsandboxed", out["script"])                   # an agent on this machine runs as you, as anywhere
-        self.assertIn("Agent", [row[1] for row in out["review"]])
+        self.assertIn("Setup", [row[1] for row in out["review"]])
 
-    def test_an_agent_that_did_not_is_refused_with_why(self):
+    def test_an_agent_through_its_cli_is_refused_with_why(self):
         said = " ".join(e["message"] if isinstance(e, dict) and "message" in e else str(e) for e in self.compiled(self.defs(keeps=False))["errors"])
         self.assertIn("agent.history/v1", said)
 
@@ -132,7 +139,7 @@ class Runner(unittest.TestCase):
 
     def go(self, o):
         job_dir = run.run(bench(self.here), o, model="m-1", provider="custom", jobs_root=self.tmp, concurrency=1,
-                          env=self.env, say=lambda s: None, unsandboxed=True, proving=True)
+                          env=self.env, say=lambda s: None, unsandboxed=True)
         trial = os.path.join(job_dir, [t for t in os.listdir(job_dir) if t.startswith("q1__")][0])
         return job_dir, trial
 
