@@ -2,7 +2,7 @@
 
 # Pi-Bench
 
-Long-horizon personal-assistant work for five role personas: research, marketing, pharmacy, legal training and finance, with hidden intents and a persistent workspace.
+Long personal-assistant work for five role personas, with hidden intents and a lasting workspace.
 
 <table>
 <tbody>

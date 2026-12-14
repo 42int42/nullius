@@ -2,7 +2,7 @@
 
 # WebVoyager
 
-Questions answered on live public websites (Amazon, Apple, ArXiv, Booking, Google Flights and others), by clicking, typing and scrolling in a browser.
+Questions answered on live public websites such as Amazon, ArXiv and Booking, in a browser.
 
 <table>
 <tbody>
