@@ -1,0 +1,12 @@
+{
+  "schema": "nullius.suite/v1",
+  "key": "dmbench",
+  "label": "DMBench",
+  "summary": "300 tasks from 17 benchmarks, chosen so that one run scores an agent on every Leaderboard axis.",
+  "default": "2026-12",
+  "versions": {
+    "2026-12": {
+      "tasks": "2026-12.json"
+    }
+  }
+}
