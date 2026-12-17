@@ -6,6 +6,7 @@ import io
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -84,7 +85,8 @@ class Manual(unittest.TestCase):
             self.assertEqual(skill.main(["run-analysis"]), 0)
         head = out.getvalue().splitlines()
         self.assertEqual(head[0], f"Skill folder: {skill.SKILLS / 'evaluation' / 'run-analysis'}")
-        self.assertEqual(head[1], f"Python for its scripts: {sys.executable}")
+        self.assertEqual(head[1], "Python for its scripts: " + (shlex.quote(sys.executable) if skill._PACKAGED else
+                         f"PYTHONPATH={shlex.quote(str(skill.HERE.parent))} {shlex.quote(sys.executable)}"))   # imports this nullius
         self.assertEqual(head[3], skill.EVIDENCE)
         self.assertNotIn("name: run-analysis", out.getvalue())
         err = io.StringIO()
