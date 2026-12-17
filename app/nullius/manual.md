@@ -34,8 +34,9 @@ These commands read files. They write nothing and send no model call.
 | Two or more jobs on the same tasks | `nullius compare ROOT JOB_ID JOB_ID --matched --json` |
 | The agents under a folder, ranked on the tasks they share | `nullius leaderboard ROOT --json` |
 | The workspaces | `nullius workspace list --json` |
+| A job's task flags: tasks flagged as flawed or ambiguous | `nullius flags list ROOT JOB_ID --json`; commands that change flags: docs/cli/flags.md |
 
-- `ROOT` is a folder that holds job folders. `JOB_ID` is a name that `nullius runs list` prints. `TRIAL` is a trial name that `nullius runs show` prints.
+- `ROOT` is a folder that holds job folders. `JOB_ID` is a name that `nullius runs list` prints. `TRIAL` is a trial name that `nullius runs show` prints. `JOB_DIR` is `ROOT/JOB_ID`.
 - `--json` prints one JSON document on stdout. Messages go to stderr.
 - `unknown` in the outcome counts is an outcome: docs/field-guide.md#outcomes defines it and every other outcome.
 - Exit codes other than 0: docs/cli/exit-codes.md.
@@ -49,6 +50,7 @@ These commands read files. They write nothing and send no model call.
 - The user starts a run from the Review step of the web application, or you run `nullius standard run` after the user agrees. Read `nullius standard run --help` first.
 - `--max-usd USD` sets a spending cap; on a suite, each member has that cap: docs/cli/run.md#a-spending-cap. No command previews a run: after the user agrees, start with `--limit 1`.
 - A suite runs with one command: `nullius standard run SUITE AGENT`. `--member BENCHMARK.DATASET` runs only that member. docs/cli/run.md#a-suite says what it runs and records.
+- `nullius standard rerun JOB_DIR --unit ID` or `--unfinished` runs tasks of an ended job again, in that job, after the user agrees: docs/cli/rerun.md.
 
 ## An action with no command
 
