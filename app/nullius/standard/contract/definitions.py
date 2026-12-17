@@ -400,7 +400,8 @@ def _version_upstream(d: dict, v: str) -> dict:
     own = (d["versions"][v] or {}).get("upstream") or {}
     if ("repository" in own or "tested" in own) and "tag" not in own:
         up.pop("tag", None)                                           # another repository or commit: the shared tag is not its
-    if own.get("repository", up.get("repository")) != up.get("repository") and "repository" in up:
+    if (own.get("repository", up.get("repository")) != up.get("repository") and "repository" in up
+            and (d.get("units") or {}).get("share_changes") is not False):  # restricted data: each version says it
         up["origin"] = "experiment"                                   # another source, unless it says its own origin
     return dict(up, **own, version=v)
 
@@ -1073,6 +1074,8 @@ def _upstream(u) -> List[str]:
         bad.append(f"upstream.origin: one of {catalog.ORIGINS}")
     if not u.get("license"):
         bad.append("upstream.license: say it, or 'unknown'")
+    if "data_unchanged" in u and not isinstance(u["data_unchanged"], bool):
+        bad.append("upstream.data_unchanged: true when this version's data is its official version's, unchanged")
     a = u.get("adapter")
     if a is not None and not (isinstance(a, dict) and set(a) == {"package", "version", "license"} and _PACKAGE.match(str(a["package"]))
                               and _VERSION.match(str(a["version"])) and isinstance(a["license"], str) and a["license"].strip()):
@@ -1107,6 +1110,10 @@ def _versioned(d: dict, kind: str) -> List[str]:
     for k in (("proven",) if kind == "benchmark" else ("install", "proven", "offers")):
         if k in d:
             bad.append(f"{k}: goes in each version, under versions")
+    restricted = kind == "benchmark" and (d.get("units") or {}).get("share_changes") is False
+    for k in ("origin", "data_unchanged") if restricted else ("data_unchanged",):
+        if k in (d.get("upstream") or {}):                            # each version's own word
+            bad.append(f"upstream.{k}: goes in each version, under versions")
     if (d.get("upstream") or {}).get("version"):
         bad.append("upstream.version: the versions are the keys of versions")
     if d.get("default") not in vs:
@@ -2034,6 +2041,14 @@ def problems(d: dict, kind: str) -> List[str]:
                 bad.append("units.public_ids: the path in the upstream repository where it publishes the task ids")
             elif u.get("redistribute") is not False or not (d.get("upstream") or {}).get("repository"):
                 bad.append("units.public_ids: only with units.redistribute: false and an upstream repository")
+        if "share_changes" in u and not isinstance(u["share_changes"], bool):
+            bad.append("units.share_changes: false when a changed copy of the data may not be shared")
+        elif u.get("share_changes") is False:                         # nothing inferred: each version says where it comes from
+            up = d.get("upstream") or {}
+            if "origin" not in up:
+                bad.append("upstream.origin: official or experiment, said by each version, since units.share_changes is false")
+            elif up["origin"] == "experiment" and up.get("data_unchanged") is not True:
+                bad.append("upstream.data_unchanged: true on an experiment version: units.share_changes is false, so its data may not change")
         cats = u.get("categories", {})
         if not isinstance(cats, dict) or not all(
                 isinstance(c, dict) and set(c) <= {"label", "names"} and isinstance(c.get("label", ""), str)
