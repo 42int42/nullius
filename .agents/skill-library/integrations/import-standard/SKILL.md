@@ -7,8 +7,7 @@ description: Bring a benchmark, an agent or a Module into the Nullius standard -
 
 Use it whenever someone wants to add, import, onboard or wrap a benchmark meant for any agent or any Module, even if they never say "standard" or "port". An agent goes to `import-agent`, a Module to `import-module` (this skill still works for them). A Harbor benchmark run by Harbor agents goes to `import-benchmark`.
 
-Read `docs/standard.md` when working in a checkout;
-for an installation, read the installed schema and examples located below.
+Read `docs/standard.md`, and the installed schema and examples located below.
 An absent `app/` directory is normal in an installation.
 
 ## Runtime and edit destination
@@ -109,8 +108,8 @@ subagent), report it as an open question and leave it unwritten.
 |---|---|---|
 | tasks and a way to score them, meant for any agent | benchmark, `agent` family | driver + `standard.json` |
 | questions over a history, meant for a memory or retriever | benchmark, `module` family | driver with `produce` + `standard.json` |
-| a program that does tasks with a model (CLI agent, coding agent) | agent | the `import-agent` skill (`.agents/skills/import-agent/SKILL.md`); its Agent part below if invoked here |
-| a component a benchmark calls (memory, retriever) | Module | the `import-module` skill (`.agents/skills/import-module/SKILL.md`); its Module part below if invoked here |
+| a program that does tasks with a model (CLI agent, coding agent) | agent | the `import-agent` skill (`nullius skill import-agent`); its Agent part below if invoked here |
+| a component a benchmark calls (memory, retriever) | Module | the `import-module` skill (`nullius skill import-module`); its Module part below if invoked here |
 | a benchmark Harbor already runs, for Harbor agents | not this skill | `import-benchmark` |
 | the user's own source of a benchmark already here (a fork with a fix, any repository, private included) | a version of that benchmark | `versions.<name>.upstream`, below |
 
