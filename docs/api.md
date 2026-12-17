@@ -70,7 +70,7 @@ job["adjusted_solve_rate"], job["counts"]
 
 | Call | Gives |
 | --- | --- |
-| `info()`, `catalogue()`, `workspaces()` | The server, what it can run with each benchmark's [task sets](cli/task-sets.md), its workspaces |
+| `info()`, `catalogue()`, `workspaces()` | The server, what it can run with each benchmark's [task sets](cli/task-sets.md) and each suite, its workspaces |
 | `jobs()`, `job(id)`, `live(id)` | As `nullius runs list` and `show --json`; the live board |
 | `trial(job, trial)`, `conversation(...)`, `trace(...)`, `artifacts(...)`, `artifact(..., key)` | One trial and its evidence, redacted as on the pages |
 | `compare(a, b, ..., matched=False)` | As `nullius compare --json` |
@@ -127,7 +127,7 @@ nullius remote workspaces
 nullius remote jobs
 nullius remote job JOB [TRIAL]
 nullius remote compare JOB JOB [--matched]
-nullius remote leaderboard [--suite KEY@VERSION] [--row KEY]... [--every-task] [--hide-axis AXIS] [--unchecked-labels include] [--never-run show]
+nullius remote leaderboard [--suite KEY[@VERSION]] [--row KEY]... [--every-task] [--hide-axis AXIS] [--unchecked-labels include] [--never-run show]
 nullius remote judgements JOB [--lane llm]
 nullius remote judge JOB [TRIAL] [--lane llm] [--yes]
 nullius remote check RECIPE
@@ -161,7 +161,7 @@ Tools: read jobs, trials, judgements, comparisons and the leaderboard; check, st
 | `GET /jobs`, `/jobs/<job>`, `/jobs/<job>/live` | read |
 | `GET /jobs/<job>/trials/<trial>`, `…/conversation`, `…/trace`, `…/artifacts`, `…/artifacts/<key>` | read |
 | `GET /jobs/<job>/judgements`, `/jobs/<job>/trials/<trial>/judgement` (`?lane=decision\|llm`) | read |
-| `GET /compare?job=A&job=B[&matched=1]`, `/leaderboard[?suite=KEY@VERSION&row=KEY&tasks=every&hide_axis=&hide_version=&hide_run=&unchecked=&never_run=]` | read |
+| `GET /compare?job=A&job=B[&matched=1]`, `/leaderboard[?suite=KEY[@VERSION]&row=KEY&tasks=every&hide_axis=&hide_version=&hide_run=&unchecked=&never_run=]` | read |
 | `GET /recipes`, `/recipes/<id or name>` | read |
 | `GET /runs`, `/runs/<run>[?since=N&job=JOB]` | read |
 | `POST /recipes` | run |
