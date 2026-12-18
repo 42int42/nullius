@@ -187,12 +187,14 @@
       "summary": "The prompt the judge asks, when the run names a judge model.",
       "values": [
         "mem0",
-        "strict"
+        "strict",
+        "generous"
       ],
       "default": "mem0",
       "about": {
         "mem0": "The prompt Mem0 published for LoCoMo, CORRECT or WRONG, generous with long answers.",
-        "strict": "LongMemEval's own judge prompts, its temporal-reasoning one for category 2: yes or no, the answer must contain the reference."
+        "strict": "LongMemEval's own judge prompts, its temporal-reasoning one for category 2: yes or no, the answer must contain the reference.",
+        "generous": "The Agent Memory Benchmark's generous LoCoMo judge (Mem0's prompt plus unanswerable questions), JSON with correct true or false."
       },
       "setups": [
         "original",

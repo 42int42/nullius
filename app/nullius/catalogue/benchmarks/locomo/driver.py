@@ -79,6 +79,8 @@ judge    - which prompt the judge asks (the option judge_prompt): mem0, as above
            xiaowu0162/LongMemEval 9e0b455, copied below), its temporal-reasoning prompt for category 2 and
            its plain one otherwise, against the whole reference, at temperature 0 and 10 output tokens, an
            answer counted correct when "yes" is in the reply, as LongMemEval counts it
+           ; or generous, the Agent Memory Benchmark's LoCoMo judge as DigitalMate's team sends it (GENEROUS_PROMPT
+           below: the whole answer, temperature 0, 150 output tokens, read by GENEROUS_VERDICT, unreadable = wrong)
 oracle   - the reference control: each question's own "answer" field as that
            scorer reads it - for category 3, its first part (``gold``): there
            the field can carry the authors' reasoning after a ";", which
@@ -398,14 +400,38 @@ STRICT_PROMPT = {
     "plain": "I will give you a question, a correct answer, and a response from a model. Please answer yes if the response contains the correct answer. Otherwise, answer no. If the response is equivalent to the correct answer or contains all the intermediate steps to get the correct answer, you should also answer yes. If the response only contains a subset of the information required by the answer, answer no. \n\nQuestion: {}\n\nCorrect Answer: {}\n\nModel Response: {}\n\nIs the model response correct? Answer yes or no only.",
     "temporal": "I will give you a question, a correct answer, and a response from a model. Please answer yes if the response contains the correct answer. Otherwise, answer no. If the response is equivalent to the correct answer or contains all the intermediate steps to get the correct answer, you should also answer yes. If the response only contains a subset of the information required by the answer, answer no. In addition, do not penalize off-by-one errors for the number of days. If the question asks for the number of days/weeks/months, etc., and the model makes off-by-one errors (e.g., predicting 19 days when the answer is 18), the model's response is still correct. \n\nQuestion: {}\n\nCorrect Answer: {}\n\nModel Response: {}\n\nIs the model response correct? Answer yes or no only.",
 }
+# The "generous" LoCoMo judge of the Agent Memory Benchmark (vectorize-io/agent-memory-benchmark at 8ea4c837,
+# locomo.py) as DigitalMate's team sends it (generous-locomo-prompt.txt, 18 Dec 2026): Mem0's prompt plus a sentence on
+# unanswerable questions, and a closing line asking for JSON with "reasoning" and "correct". ${question}, ${gold} and
+# ${answer} (the whole answer) are replaced as plain text.
+GENEROUS_PROMPT = 'Your task is to label an answer to a question as \'CORRECT\' or \'WRONG\'. You will be given the following data:\n    (1) a question (posed by one user to another user),\n    (2) a \'gold\' (ground truth) answer,\n    (3) a generated answer\nwhich you will score as CORRECT/WRONG.\n\nThe point of the question is to ask about something one user should know about the other user based on their prior conversations.\nThe gold answer will usually be a concise and short answer that includes the referenced topic, for example:\nQuestion: Do you remember what I got the last time I went to Hawaii?\nGold answer: A shell necklace\nThe generated answer might be much longer, but you should be generous with your grading - as long as it touches on the same topic as the gold answer, it should be counted as CORRECT.\n\nFor time related questions, the gold answer will be a specific date, month, year, etc. The generated answer might be much longer or use relative time references (like "last Tuesday" or "next month"), but you should be generous with your grading - as long as it refers to the same date or time period as the gold answer, it should be counted as CORRECT. Even if the format differs (e.g., "May 7th" vs "7 May"), consider it CORRECT if it\'s the same date.\nThere\'s an edge case where the actual answer can\'t be found in the data and in that case the gold answer will say so (e.g. \'You did not mention this information.\'); if the generated answer says that it cannot be answered or it doesn\'t know all the details, it should be counted as CORRECT.\n\nQuestion: ${question}\nGold answer: ${gold}\nGenerated answer: ${answer}\nFirst, provide a short (one sentence) explanation of your reasoning. Short reasoning is preferred.\nIf it\'s correct, set correct=true.\n\nReply with JSON only, with the keys "reasoning" and "correct".'
+GENEROUS_VERDICT = (re.compile(r'"correct"\s*:\s*"?(true|false|correct|wrong)"?', re.I),
+                    re.compile(r"correct\s*=\s*(true|false)", re.I))
+
+
+def generous_verdict(reply):
+    """CORRECT when the first match says true or correct; WRONG otherwise, an unreadable reply included."""
+    for pattern in GENEROUS_VERDICT:
+        m = pattern.search(reply or "")
+        if m:
+            return "CORRECT" if m.group(1).lower() in ("true", "correct") else "WRONG"
+    return "WRONG"
+
+
 JUDGE_PROMPT_KIND = os.environ.get("NULLIUS_OPTION_JUDGE_PROMPT", "mem0")
-JUDGE_LABEL = {"mem0": "Judge", "strict": "Strict judge"}[JUDGE_PROMPT_KIND]
+JUDGE_LABEL = {"mem0": "Judge", "strict": "Strict judge", "generous": "Generous judge"}[JUDGE_PROMPT_KIND]
 JUDGE_WHY = ("The mean score counts words shared with the reference, so a right answer in other words scores low. "
              "A judge model reads the meaning instead")
 
 
 def judge_says(q, answer, judge):
     """The judge on one answer, CORRECT or WRONG, by the prompt judge_prompt names."""
+    if JUDGE_PROMPT_KIND == "generous":
+        prompt = (GENEROUS_PROMPT.replace("${question}", q["question"]).replace("${gold}", str(q["answer"]))
+                  .replace("${answer}", answer))
+        reply = openai.ChatCompletion.create(model=judge["model"], api_base=judge["base_url"], api_key=judge["key"],
+                                             messages=[{"role": "user", "content": prompt}], temperature=0, max_tokens=150)
+        return generous_verdict(reply["choices"][0]["message"]["content"])
     if JUDGE_PROMPT_KIND == "strict":
         prompt = STRICT_PROMPT["temporal" if q["category"] == 2 else "plain"].format(q["question"], q["answer"], answer)
         reply = openai.ChatCompletion.create(model=judge["model"], api_base=judge["base_url"], api_key=judge["key"],
